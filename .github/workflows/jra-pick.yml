@@ -74,4 +74,8 @@ jobs:
         if: env.NONE != '1' && inputs.card_only != '1' && inputs.day == ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run jra-odds.yml -R "${{ github.repository }}" -f day="$DAY" || echo "動かせなかった"
+        run: |
+          # もう動いている（待っている）オッズの記録があれば、二つ目は動かさない（遅れて動いた予約の回が二重に動かしていた。2026-11-28・29）
+          n=$(gh run list -R "${{ github.repository }}" --workflow jra-odds.yml --json status -q '[.[] | select(.status=="in_progress" or .status=="queued" or .status=="pending" or .status=="waiting")] | length' 2>/dev/null || echo 0)
+          if [ "${n:-0}" -gt 0 ]; then echo "締切前のオッズの記録はもう動いている（$n）"; exit 0; fi
+          gh workflow run jra-odds.yml -R "${{ github.repository }}" -f day="$DAY" || echo "動かせなかった"
