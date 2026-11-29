@@ -44,6 +44,11 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
   font: inherit; font-weight: 700; font-size: .9rem; background: var(--turf); color: var(--card); border: 0; border-radius: 999px;
   padding: 11px 16px; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); cursor: pointer; white-space: nowrap }
 .gonow:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+/* 上の「次のレースへ」（アプリの中で右下のボタンが画面に浮かない見せ方でも押せるように。11/29 の「したのタイムラインジャンプ機能してない」から） */
+.mode .go2 { margin-left: auto; font-weight: 700; border-color: var(--turf); color: var(--turf) }
+/* 「次のレースへ」を押すと、終わったレースをこの1行にたたむ（押すと開く） */
+.fold { display: block; width: 100%; font: inherit; font-size: .85rem; text-align: left; color: var(--muted); background: var(--card); border: 1px dashed var(--line); border-radius: 12px; padding: 12px; cursor: pointer }
+.fold:focus-visible { outline: 2px solid var(--turf); outline-offset: 2px }
 .race.past { opacity: var(--past) }
 .race.next { border-color: var(--turf); box-shadow: 0 0 0 1px var(--turf) }
 .rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line) }
@@ -133,7 +138,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
         <li><b>平均タイム</b>＝前の3走のタイム指数の平均。こちらはレースをまたいでくらべられる数。80＝その場・その距離の勝ち馬のふつうの速さで、1000mあたり0.1秒速いごとに＋1（1600mで1馬身ほど）。その日の馬場の速さも直してある。地方は、5場とほかの地方の場の、その場・距離・馬場の勝ち馬（2016〜2019年）が基準なので、同じ場の馬どうしでくらべるのがいちばん確か。数字が無い馬は、前の走りの記録がありません。</li>
         <li><b>指数</b>＝AIの評価を1つの数にしたもの（棒の長さも同じ）。50がこのレースの平均の馬で、10上がるごとに1着の見込みが2倍（60＝平均の2倍、70＝4倍、40＝半分）。このレースの中でくらべる数で、ほかのレースの指数とはくらべられません。並びは3着内の見込みの順なので、1着の見込みから出す指数とは順が入れかわることがあります（頭向きの馬は指数が高め）。</li>
         <li>出走取消の馬は、ページを作った時までに分かった分を外して、ほかの馬の数字（1着・連対・3着内・指数・馬連・ワイド）を直しています。外したレースには「取消 4番を外した」と出ます。そのあとに出た取消は入っていません。</li>
-        <li>右下のボタンで、まだ発走していない次のレースまで飛びます（会場のタブを選んでいるときは、その場の次のレース）。</li>
+        <li>「次のレースへ」（右下と、上の「数字」の段の右）で、まだ発走していない次のレースまで飛びます（会場のタブを選んでいるときは、その場の次のレース）。終わったレースは1行にたたみます（押すと開きます）。</li>
         <li><b>1着・連対・3着内</b>（「割り振り」のとき）＝レースの全部の馬で足すと、どれも100%になるように割り振った数。1着の席、1〜2着の2つの席、1〜3着の3つの席を、どの馬がどれだけ取りそうか。その馬が2着以内・3着以内に来る見込みそのものは「来る見込み」に切りかえると出ます（割り振りの連対のほぼ2倍、3着内のほぼ3倍）。</li>
         <li>脚質：<span class="tag s-nige">逃げ</span> 先頭に立つ見込みがレースで一番（3割以上）、<span class="tag s-senko">先行</span> 最初の角で3番手以内の見込みが5割以上、<span class="tag s-sashi">差し</span> その見込みが2.5割以上か、前の3走の4角の位置が前から6割以内、<span class="tag s-oikomi">追込</span> それより後ろ。何もない馬は前の走りの記録がありません。逃げ馬は3着内によく来ますが、同じ人気の馬とくらべると残りやすいわけではありません（2021〜26年）。逃げ馬を軸にするなら、来やすい型の逃げ馬に絞ると、同じ人気より3着内に1.1倍ほど来ていました。</li>
         <li>頭向き＝来れば半分以上は1着、ヒモ向き＝来ても2・3着が多い見込み。</li>
@@ -148,7 +153,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
     </details>
   </header>
   <nav class="tabs" id="tabs" aria-label="表示の切りかえ"></nav>
-  <div class="mode" id="mode">数字：<button type="button" data-m="share">割り振り（足して100%）</button><button type="button" data-m="prob">来る見込み</button></div>
+  <div class="mode" id="mode">数字：<button type="button" data-m="share">割り振り（足して100%）</button><button type="button" data-m="prob">来る見込み</button><button type="button" class="go2" id="gonow2">次のレースへ ↓</button></div>
   <main class="list" id="list"></main>
   <button type="button" class="gonow" id="gonow">次のレースへ</button>
 </div>
@@ -165,8 +170,9 @@ if (DATA['昼の見直し']) document.getElementById('midhow').hidden = false;
 document.getElementById('made').textContent = '計算した時刻 ' + DATA['作った時刻'] + (DATA['昼の見直し'] ? '・昼の見直し ' + DATA['昼の見直し']['時刻'] : '') + '・' + DATA['レース'].length + 'レース';
 
 let mode = 'share';
+let fold = false;      // 「次のレースへ」を押したら、終わったレースをたたむ
 try { const m = localStorage.getItem('nar-rank-mode'); if (m === 'share' || m === 'prob') mode = m; } catch (e) {}
-document.querySelectorAll('#mode button').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; try { localStorage.setItem('nar-rank-mode', mode); } catch (e) {} render(); }));
+document.querySelectorAll('#mode button[data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; try { localStorage.setItem('nar-rank-mode', mode); } catch (e) {} render(); }));
 // 足して100にそろえる（大きい余りから1ずつ足す）。どれかが無いときは null
 function to100(vals) {
   if (vals.some(v => v == null)) return vals.map(() => null);
@@ -241,7 +247,7 @@ function raceCard(r, state) {
 
 function render() {
   views.forEach(v => document.getElementById('tab-' + v).setAttribute('aria-pressed', String(v === view)));
-  document.querySelectorAll('#mode button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === mode)));
+  document.querySelectorAll('#mode button[data-m]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === mode)));
   let rs = DATA['レース'].slice();
   if (view === '発走順') rs.sort((a, b) => (minutes(a['発走']) ?? 9999) - (minutes(b['発走']) ?? 9999));
   else rs = rs.filter(r => r['場'] === view).sort((a, b) => a['R'] - b['R']);
@@ -249,12 +255,18 @@ function render() {
   let nextKey = null;
   if (today) { const up = DATA['レース'].filter(r => (minutes(r['発走']) ?? -1) >= now.min).sort((a, b) => minutes(a['発走']) - minutes(b['発走'])); if (up.length) nextKey = up[0]['場'] + up[0]['R']; }
   const list = document.getElementById('list');
-  list.innerHTML = rs.length ? rs.map(r => {
+  const items = rs.map(r => {
     const t = minutes(r['発走']); let st = '';
     if (today && t != null && t < now.min) st = 'past';
     if (nextKey === r['場'] + r['R']) st = 'next';
-    return raceCard(r, st);
-  }).join('') : '<p class="empty">レースがありません。</p>';
+    return [st, r];
+  });
+  const nPast = items.filter(x => x[0] === 'past').length;
+  const folded = fold && today && nPast > 0 && nPast < items.length;      // 終わったレースをたたむ（まだのレースが残っているときだけ）
+  const show = folded ? items.filter(x => x[0] !== 'past') : items;
+  list.innerHTML = (folded ? `<button type="button" class="fold" id="unfold">終わったレース ${nPast}（押すと開く）</button>` : '') +
+    (rs.length ? show.map(x => raceCard(x[1], x[0])).join('') : '<p class="empty">レースがありません。</p>');
+  const u = document.getElementById('unfold'); if (u) u.addEventListener('click', () => { fold = false; render(); });
   goLabel();
 }
 let lastNext = null;
@@ -272,12 +284,27 @@ function goLabel() {      // 今の表示（発走順か、その場のタブ）
     .sort((a, c) => minutes(a['発走']) - minutes(c['発走']));
   b.textContent = up.length ? `次 ${up[0]['場']}${up[0]['R']}R ${up[0]['発走']} ↓` : '最後のレースへ';
 }
-document.getElementById('gonow').addEventListener('click', () => {
-  const k = nextKeyNow(); if (k !== lastNext) { lastNext = k; render(); goLabel(); }
+// 飛ぶ：アプリの見せ方によって、ページの中が動く時と、外の枠が動く時があるので、やり方を重ねる
+function jumpTo(el) {
+  const off = 70, se = document.scrollingElement || document.documentElement;
+  const y = Math.max(0, Math.round(el.getBoundingClientRect().top + se.scrollTop - off));
+  try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, y); }
+  setTimeout(() => {      // ページの中が動いていなければ（外の枠が動く見せ方）、要素の方から見せに行く
+    if (Math.abs(se.scrollTop - y) > 8) { try { el.scrollIntoView({ block: 'start' }); } catch (e) {} }
+  }, 600);
+}
+function goNext() {
+  const k = nextKeyNow(); if (k !== lastNext) lastNext = k;
+  const now = nowMinutesJST();
+  const left = now.ymd === DATA['日付'] && DATA['レース'].some(r => (view === '発走順' || r['場'] === view) && (minutes(r['発走']) ?? -1) >= now.min);
+  fold = left; render();      // まだのレースがあれば、終わったレースをたたんでから飛ぶ（飛べない見せ方でも、次のレースが上に来る）
   const cards = [...document.querySelectorAll('#list .race')];
-  const target = cards.find(c => !c.classList.contains('past')) || cards[cards.length - 1];
-  if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-});
+  const target = (left ? cards[0] : null) || cards.find(c => !c.classList.contains('past')) || cards[cards.length - 1];
+  const at = left ? (document.getElementById('unfold') || target) : target;
+  if (at) jumpTo(at);
+}
+document.getElementById('gonow').addEventListener('click', goNext);
+document.getElementById('gonow2').addEventListener('click', goNext);
 render(); lastNext = nextKeyNow(); goLabel();
 setInterval(() => { const k = nextKeyNow(); if (k !== lastNext) { lastNext = k; render(); goLabel(); } }, 60000);      // 次のレースが変わったときだけ描き直す
 </script>
