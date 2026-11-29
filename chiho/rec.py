@@ -9,7 +9,9 @@
   レース情報のファイル（race_*.csv.gz）は今までどおり5場の分だけ。外の場の発走予定はレース一覧の全部の行から作る。
 - サイトへの読み込みは、どれも2分以上あける（説明書の目安：当日ファイルは約2分に1回まで）。
 - 30分ごとと最後に STORE へ保存する。最終レースの20分後に結果入りのレース情報を読んで終わる。
-使い方：python chiho/rec.py STORE 最大の分 [--once]
+- 2026-11-29 から、外の場の出馬表も race_horselist_other.csv.gz に置く（取消を外すため。同じ読み込みの中にある）。
+使い方：python chiho/rec.py STORE 最大の分 [--once | --other-hl]
+  --other-hl：外の場の出馬表だけを1回読んで STORE/data/daily/日付/race_horselist_other.csv.gz に置いて保存する
   --once：1回だけ両方を読み、STORE/data/daily_test/ に置いて保存する（試し用。オッズは全レースの分）"""
 import os, io, sys, csv, gzip, json, time, zipfile, subprocess, datetime as dt, re
 import requests
@@ -84,6 +86,15 @@ def write_gz(path, head, body):
         w = csv.writer(f); w.writerow(head); w.writerows(body)
 
 
+def write_other_hl(day_dir, rows):
+    """5場の外の場（ばんえいを除く）の出馬表も置く（同じ読み込みの中にある。読み込みの回数は増えない）。
+    取消の馬は、馬体重が出たとき「－」になる（発走の50分前ごろ）。ページから取消の馬を外すのに使う（2026-11-29 の「高知とか馬違うくね?」から）。"""
+    if not rows or '競馬場' not in rows[0]: return 0
+    i = rows[0].index('競馬場')
+    oth = [x for x in rows[1:] if len(x) > i and not any(t in x[i] for t in TRACKS) and not any(e in x[i] for e in EXCLUDE_OTHER)]
+    write_gz(f'{day_dir}/race_horselist_other.csv.gz', rows[0], oth); return len(oth)
+
+
 def fetch_race(day_dir, day):
     """当日のレース情報を読んで置く。発走予定 {(場, 日付, R): 時刻}（今日の分）を返す。読めなければ None。"""
     zf, ts = get(BASE + 'RaceDataDownload?type=daily')
@@ -107,6 +118,7 @@ def fetch_race(day_dir, day):
                 if len(x) > ic: cnt[x[ic]] = cnt.get(x[ic], 0) + 1
             info[kind]['場ごとのレース'] = cnt
         write_gz(f'{day_dir}/race_{kind}.csv.gz', head, body)
+        if kind == 'horselist': write_other_hl(day_dir, rows)
         if not os.path.exists(f'{day_dir}/race_{kind}_am.csv.gz'):
             write_gz(f'{day_dir}/race_{kind}_am.csv.gz', head, body)
         if kind == 'racelist' and '競馬場' in rows[0]:
@@ -191,7 +203,7 @@ GIT_ID = ['-c', 'user.name=github-actions[bot]', '-c', 'user.email=41898282+gith
 def save(store, rel, msg):
     # 名前の設定は commit だけでなく rebase にも要る（2026-10-25：無かったため、ほかの仕組みが先に保存すると rebase が失敗し、10時すぎから保存できなかった）
     def run(*a): return subprocess.run(['git', '-C', store] + GIT_ID + list(a), capture_output=True, text=True)
-    if not os.path.isdir(f'{store}/{rel}'): return True
+    if not os.path.exists(f'{store}/{rel}'): return True
     run('add', rel)
     if run('diff', '--cached', '--quiet').returncode == 0: return True
     run('commit', '-q', '-m', msg)
@@ -230,6 +242,14 @@ def main():
     t0 = time.time(); day = now().strftime('%Y%m%d')
     rel = f'data/daily_test/{day}_{now():%H%M}' if once else f'data/daily/{day}'
     day_dir = f'{store}/{rel}'; os.makedirs(day_dir, exist_ok=True)
+    if '--other-hl' in sys.argv:      # 外の場の出馬表だけを1回読んで置く。記録の回が動いている日でも、その回のファイルには触らない
+        zf, ts = get(BASE + 'RaceDataDownload?type=daily'); n = 0
+        if zf is not None:
+            for name, rows in read_csvs(zf):
+                if rows and kind_of(name, rows[0]) == 'horselist': n = write_other_hl(day_dir, rows)
+            print(now().strftime('%H:%M'), '外の場の出馬表', ts.strftime('%H:%M:%S'), '行', n, flush=True)
+            if n: save(store, f'{rel}/race_horselist_other.csv.gz', f'外の場の出馬表 {day}（{ts:%H:%M}）')
+        output(left=0, ymd=day); return
     if once:
         sched = fetch_race(day_dir, day)
         fetch_odds(day_dir, sched or {}, force=True)
