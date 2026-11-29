@@ -1,6 +1,6 @@
-# 5場の外の場（ばんえいを除く）の、その日の出馬表を1回だけ読んで、非公開のリポジトリ hassak0408/chiho-keiba の
-#   data/daily/日付/race_horselist_other.csv.gz に置く。取消の馬（馬体重が「－」）をページから外すのに使う。
-#   記録（chiho-rec）が動いている日の途中でも動かせる（記録の回が触るファイルには触らない）。2026-11-29 から。
+# 全部の場（ばんえいを除く）の、その日の出馬表を1回だけ読んで、非公開のリポジトリ hassak0408/chiho-keiba の
+#   data/daily/日付/race_horselist_now.csv.gz に置く。取消の馬（馬体重が「－」）をページから外すのに使う。
+#   記録（chiho-rec）が動いている日の途中でも動かせる（記録の回が書くファイルとは名前を分けてある）。2026-11-29 から。
 name: chiho-hlo
 on:
   workflow_dispatch:

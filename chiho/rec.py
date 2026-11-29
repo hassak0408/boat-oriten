@@ -11,7 +11,7 @@
 - 30分ごとと最後に STORE へ保存する。最終レースの20分後に結果入りのレース情報を読んで終わる。
 - 2026-11-29 から、外の場の出馬表も race_horselist_other.csv.gz に置く（取消を外すため。同じ読み込みの中にある）。
 使い方：python chiho/rec.py STORE 最大の分 [--once | --other-hl]
-  --other-hl：外の場の出馬表だけを1回読んで STORE/data/daily/日付/race_horselist_other.csv.gz に置いて保存する
+  --other-hl：全部の場（ばんえいを除く）の出馬表だけを1回読んで STORE/data/daily/日付/race_horselist_now.csv.gz に置いて保存する（取消を見るため。記録の回のファイルには触らない）
   --once：1回だけ両方を読み、STORE/data/daily_test/ に置いて保存する（試し用。オッズは全レースの分）"""
 import os, io, sys, csv, gzip, json, time, zipfile, subprocess, datetime as dt, re
 import requests
@@ -86,13 +86,13 @@ def write_gz(path, head, body):
         w = csv.writer(f); w.writerow(head); w.writerows(body)
 
 
-def write_other_hl(day_dir, rows):
+def write_other_hl(day_dir, rows, fname='race_horselist_other.csv.gz', five=False):
     """5場の外の場（ばんえいを除く）の出馬表も置く（同じ読み込みの中にある。読み込みの回数は増えない）。
     取消の馬は、馬体重が出たとき「－」になる（発走の50分前ごろ）。ページから取消の馬を外すのに使う（2026-11-29 の「高知とか馬違うくね?」から）。"""
     if not rows or '競馬場' not in rows[0]: return 0
     i = rows[0].index('競馬場')
-    oth = [x for x in rows[1:] if len(x) > i and not any(t in x[i] for t in TRACKS) and not any(e in x[i] for e in EXCLUDE_OTHER)]
-    write_gz(f'{day_dir}/race_horselist_other.csv.gz', rows[0], oth); return len(oth)
+    oth = [x for x in rows[1:] if len(x) > i and (five or not any(t in x[i] for t in TRACKS)) and not any(e in x[i] for e in EXCLUDE_OTHER)]
+    write_gz(f'{day_dir}/{fname}', rows[0], oth); return len(oth)
 
 
 def fetch_race(day_dir, day):
@@ -242,13 +242,14 @@ def main():
     t0 = time.time(); day = now().strftime('%Y%m%d')
     rel = f'data/daily_test/{day}_{now():%H%M}' if once else f'data/daily/{day}'
     day_dir = f'{store}/{rel}'; os.makedirs(day_dir, exist_ok=True)
-    if '--other-hl' in sys.argv:      # 外の場の出馬表だけを1回読んで置く。記録の回が動いている日でも、その回のファイルには触らない
+    if '--other-hl' in sys.argv:      # 全部の場（ばんえいを除く）の出馬表だけを1回読んで race_horselist_now.csv.gz に置く。
+        # 記録の回（chiho-rec）が書くファイルとは名前を分けてある（同じファイルを両方が書くと、あとの保存の rebase がぶつかって止まる）
         zf, ts = get(BASE + 'RaceDataDownload?type=daily'); n = 0
         if zf is not None:
             for name, rows in read_csvs(zf):
-                if rows and kind_of(name, rows[0]) == 'horselist': n = write_other_hl(day_dir, rows)
-            print(now().strftime('%H:%M'), '外の場の出馬表', ts.strftime('%H:%M:%S'), '行', n, flush=True)
-            if n: save(store, f'{rel}/race_horselist_other.csv.gz', f'外の場の出馬表 {day}（{ts:%H:%M}）')
+                if rows and kind_of(name, rows[0]) == 'horselist': n = write_other_hl(day_dir, rows, 'race_horselist_now.csv.gz', five=True)
+            print(now().strftime('%H:%M'), '出馬表（今）', ts.strftime('%H:%M:%S'), '行', n, flush=True)
+            if n: save(store, f'{rel}/race_horselist_now.csv.gz', f'出馬表（今） {day}（{ts:%H:%M}）')
         output(left=0, ymd=day); return
     if once:
         sched = fetch_race(day_dir, day)

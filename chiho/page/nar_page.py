@@ -18,7 +18,7 @@ info = {(p, int(r)): (n, b, s) for p, r, n, b, s in zip(RL['競馬場'], RL['レ
 for r in o['レース']:
     n, b, s = info.get((r['場'], int(r['R'])), ('', '', ''))
     r['レース名'] = n; r['馬場'] = b; r['芝ダ'] = 'ダ' if s.startswith('ダ') else (s or 'ダ')
-    if (r['場'], int(r['R'])) in any3: r['三組'] = any3[(r['場'], int(r['R']))]
+    if (r['場'], int(r['R'])) in any3 and '取消' not in r: r['三組'] = any3[(r['場'], int(r['R']))]      # 取消を外したレースは drop_scratch.py が出し直した値
     if not all('順位' in h for h in r['馬']):
         for k, h in enumerate(r['馬'], start=1): h['順位'] = k
 d = dt.datetime.strptime(o['日付'], '%Y%m%d'); wd = '月火水木金土日'[d.weekday()]
