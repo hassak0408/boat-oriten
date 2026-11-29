@@ -2,7 +2,8 @@
 朝の一覧のあとで出走取消になった馬（高知10Rの4番ベイビーボス）が、AIの1番手のまま残っていた）。
 取消の見つけ方（どれか1つで外す）：
   ・STORE/data/daily/日付/ の race_horselist.csv.gz（5場）・race_horselist_other.csv.gz（外の場）・race_horselist_now.csv.gz（chiho-hlo で読んだ今の分）で、
-    馬体重が「－」か「計不」で人気が無い馬（取消の馬は、馬体重が出るとき＝発走の50分前ごろに「－」になる）
+    着差の列が「出走取消」「競走除外」の馬（取消が決まると、発走の何時間も前から出る。水沢 11/29 3R は 9:01 に出た、発走は 12:50）、
+    または馬体重が「－」か「計不」で人気が無い馬（馬体重が出るとき＝発走の50分前ごろ）
   ・odds_snap.csv.gz・odds_snap_other.csv.gz の、そのレースのいちばんあとの単勝オッズに番号が無い馬（ほかの馬にはある）
   ・引数で足した 場:R:馬番（公式のお知らせで分かった分）
 直し方：1着は残りの馬で割り直す（p1/Σp1）。3着内は残りの馬の和が min(3, 頭数) になるように同じ割合で直す（0.97 で止めた馬のあまりはほかの馬に回す）。
@@ -25,6 +26,9 @@ for f in ('race_horselist.csv.gz', 'race_horselist_other.csv.gz', 'race_horselis
     H = pd.read_csv(f'{dd}/{f}', dtype=str)
     x = H[H['馬体重'].isin(['－', '計不']) & H['人気'].isna()]
     for p, r, u in zip(x['競馬場'], x['レース番号'], x['馬番']): add(p, r, u, '出馬表')
+    if '着差' in H.columns:                # 着差の列に「出走取消」「競走除外」と出る（発走の何時間も前から。競走中止は走った馬なので外さない）
+        x = H[H['着差'].fillna('').str.contains('出走取消|競走除外')]
+        for p, r, u in zip(x['競馬場'], x['レース番号'], x['馬番']): add(p, r, u, '出馬表')
 for f in ('odds_snap.csv.gz', 'odds_snap_other.csv.gz'):
     if not os.path.exists(f'{dd}/{f}'): continue
     S = pd.read_csv(f'{dd}/{f}', dtype=str)
