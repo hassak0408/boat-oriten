@@ -14,6 +14,14 @@ on:
         description: '日付 YYYYMMDD（空なら今日）'
         required: false
         default: ''
+      no_dl:
+        description: 'yes なら月の途中のレース情報を読まない（その日もう読んだ時。説明書の目安の1日1回を守る）'
+        required: false
+        default: ''
+      picks_dir:
+        description: '一覧を置く所（空なら data/picks。朝の一覧を変えずに試すとき data/picks_reason など）'
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -53,7 +61,7 @@ jobs:
           done
           echo "出馬表が来なかった"; exit 1
       - name: 月の途中のレース情報を読む（1日1回。全部の場を data_all に、5場の写しを data に）
-        if: env.NONE != '1'
+        if: env.NONE != '1' && inputs.no_dl != 'yes'
         env:
           OUT: store/data_all
           OUT5: store/data
@@ -71,14 +79,17 @@ jobs:
         env:
           CHIHO_DATA: store/data
           CHIHO_ALL: store/data_all
-        run: python chiho/an/pipe.py store "$DAY"
+          PD: ${{ inputs.picks_dir }}
+        run: |
+          if [ -n "$PD" ]; then export PICKS_DIR="$PD"; fi
+          python chiho/an/pipe.py store "$DAY"
       - name: 保存
         if: env.NONE != '1'
         working-directory: store
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/picks data/race data_all/race data_all/report.json 2>/dev/null || true
+          git add data/picks ${{ inputs.picks_dir }} data/race data_all/race data_all/report.json 2>/dev/null || true
           if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
           git commit -q -m "来そうな馬 $DAY"
           for i in 1 2 3 4 5; do

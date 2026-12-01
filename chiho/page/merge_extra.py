@@ -8,7 +8,7 @@ A = json.load(open(fa, encoding='utf-8')) if os.path.exists(fa) else {'レース
 B = json.load(open(f'{extra}/data/picks/{day}.json', encoding='utf-8'))
 for r in B['レース']:
     for h in r['馬']:
-        if '来やすい' in (h.get('型') or ''): h['型'] = ''
+        if '来やすい' in (h.get('型') or ''): h['型'] = ''; h.pop('理由', None)
 places = sorted(set(r['場'] for r in B['レース']))
 A['レース'] = A['レース'] + B['レース']; A['作った時刻'] = f"{A.get('作った時刻', '')}（{'・'.join(places)}は {B.get('作った時刻', '')}）"
 os.makedirs(f'{tmp}/data/picks', exist_ok=True); os.makedirs(f'{tmp}/data/daily/{day}', exist_ok=True)

@@ -261,7 +261,7 @@ function raceCard(r, state) {
     if (h['向き']) tags.push(`<span class="tag">${esc(h['向き'])}</span>`);
     if (h['印']) tags.push(`<span class="tag">${esc(h['印'])}</span>`);
     if (h['不利明け']) h['不利明け'].split('・').forEach(t => tags.push(`<span class="tag flag">${esc(t)}</span>`));
-    if (h['型']) tags.push(`<span class="tag ${h['型'].includes('来やすい') ? 'up' : 'down'}">${esc(h['型'])}</span>`);
+    if (h['型']) tags.push(`<span class="tag ${h['型'].includes('来やすい') ? 'up' : 'down'}">${esc(h['型'])}${h['理由'] ? '：' + esc(h['理由']) : ''}</span>`);
     if (h['展開型']) tags.push(`<span class="tag ${h['展開型'].includes('粘った') ? 'pg' : 'pl'}">${esc(h['展開型'])}</span>`);
     if (h['出遅れくせ']) tags.push('<span class="tag pl">出遅れが続いている</span>');
     if (k === F.ace) tags.unshift('<span class="tag ace">抜けて強い</span>');

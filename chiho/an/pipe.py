@@ -233,8 +233,14 @@ if _zf:      # 市場のずれの型（検証計画 ZN1）：人気の順×頭�
     ZT = ZT[(ZT['n'] >= 5) & ZT['人気'].groupby([ZT[k] for k in KEY]).transform(lambda s: s.notna().all()) & (ZT.groupby(KEY)['勝'].transform('sum') >= 1)].copy()
     jz1.nar_prior(ZT, [], KEY)
     FZ = [c for c in FE3P if ZT[c].nunique(dropna=True) >= 2]
-    TE['f'] = jz1.predict(jz1.fit_resid(ZT, FZ, ['場c', '馬場c', '天候c', '性c'], log=log), TE, FZ); del ZT
+    _zm = jz1.fit_resid(ZT, FZ, ['場c', '馬場c', '天候c', '性c'], log=log); TE['f'] = jz1.predict(_zm, TE, FZ); del ZT
     TE['型'] = np.where(TE['f'] >= _zf['かなりのしきい'], '市場よりかなり来やすい型', np.where(TE['f'] >= _zf['上のしきい'], '市場より来やすい型', np.where(TE['f'] <= _zf['下のしきい'], '市場より来にくい型', '')))
+    try:      # 型の理由（2026-12-02 のはっさくさんの「来にくい来やすいの理由つけてくれると分かりやすいかな」）：f の材料ごとの寄与を、まとまりごとに足して型の向きに効いた2つ
+        import nk_reason
+        TE['理由'] = nk_reason.reasons(jz1.contrib(_zm, TE, FZ), FZ, TE['型'].values)
+        log('型の理由', {k: int(v) for k, v in pd.Series([x for x in TE['理由'] if x]).str.split('、').explode().value_counts().head(6).items()})
+    except Exception as _e:
+        TE['理由'] = ''; log('型の理由', '出せなかった', repr(_e)[:200])
     log('市場のずれ', 'f の標準偏差', round(float(TE['f'].std()), 4), {k: round(float((TE['型'] == k).mean()) * 100, 1) for k in ('市場よりかなり来やすい型', '市場より来やすい型', '市場より来にくい型')})
 # 乗り替わりの区分（検証計画 JN2・JN4。数えるだけで、見込みには使わない）：今の騎手の騎勝率 − 前走の騎手の騎勝率（前走の騎手のいちばん新しい値。今日乗る騎手なら今日の値）
 try:
@@ -300,7 +306,7 @@ for (place, ymd, rno), g in sorted(TE.groupby(KEY), key=lambda kv: (order.get(kv
     _ix = lambda p: int(round(min(100.0, max(0.0, 50 + 10 / np.log(2) * np.log(max(float(p), 1e-4) * len(g))))))
     # タイムの指数（過去3走の平均と最高。その場・距離・馬場の勝ち馬の基準より1000mあたり何秒速いか）。ページで見やすい数に直す
     _tv = lambda r, c: None if c not in r or pd.isna(r[c]) else round(float(r[c]), 2)
-    hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 型=r['型'], 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 連対=round(float(r['p2']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'], 向き=r['向き'],
+    hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 型=r['型'], **({'理由': r['理由']} if r['型'] and isinstance(r.get('理由'), str) and r.get('理由') else {}), 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 連対=round(float(r['p2']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'], 向き=r['向き'],
                逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
     tp = top_pairs(g)
     wp = jk_wide.top_wide(g['馬番'].astype(int).values, g['p1'].values, WCAL) if WCAL else []      # ワイドの組の見込み（検証計画 WD3）
