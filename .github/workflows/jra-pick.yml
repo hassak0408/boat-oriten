@@ -20,6 +20,10 @@ on:
         description: '1なら出馬表を読んで置くだけ（試し）'
         required: false
         default: ''
+      picks_dir:
+        description: '一覧の置き場（空なら data/picks。試しは data/picks_reason などにして、朝の一覧を変えない）'
+        required: false
+        default: ''
 permissions:
   contents: read
   actions: write
@@ -54,14 +58,18 @@ jobs:
           if [ ! -f "store/jra/card/$D.csv.gz" ]; then echo "中央の開催なし"; echo "NONE=1" >> "$GITHUB_ENV"; fi
       - name: 来そうな馬
         if: env.NONE != '1' && inputs.card_only != '1'
-        run: python chiho/jra/jpipe.py store "$DAY"
+        env:
+          PD: ${{ inputs.picks_dir }}
+        run: |
+          if [ -n "$PD" ]; then export PICKS_DIR="$PD"; fi
+          python chiho/jra/jpipe.py store "$DAY"
       - name: 保存
         if: env.NONE != '1'
         working-directory: store
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add jra/card data/picks 2>/dev/null || true
+          git add jra/card data/picks ${{ inputs.picks_dir }} 2>/dev/null || true
           if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
           git commit -q -m "中央競馬の来そうな馬 $DAY"
           for i in 1 2 3 4 5; do

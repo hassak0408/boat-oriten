@@ -138,7 +138,7 @@ if QFIX:      # 見込みの偏りの直し（検証計画「的中率の研究�
     import jk_q1
     _old = TE['p1'].copy(); TE['p1'] = jk_q1.apply(TE['p1'], TE, QFIX['値'], grp)
     log('偏りの直し', '1着の見込みの動き 平均', round(float((TE['p1'] - _old).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p1'] - _old).abs().max()) * 100, 1))
-TE['型'] = ''
+TE['型'] = ''; TE['理由'] = ''
 if SOFT and ZF:      # Z1の印：f（市場の見込みに掛ける exp(f) の f）を、Z1 と同じ材料・同じ木で、全部の馬に単勝オッズがある5頭以上のレースで学ぶ。評価（1着・3着内）は変えない
     import jz1
     _o = pd.to_numeric(TRN['単勝オッズ'], errors='coerce')
@@ -147,10 +147,18 @@ if SOFT and ZF:      # Z1の印：f（市場の見込みに掛ける exp(f) の 
     FZ = ([c for c in FE + RELF + ADDF if ZT[c].notna().any()] if ZF.get('版') == 'Z2'      # Z2：今の全部の材料（血統・レースの中での差・相手の材料も）
           else [c for c in FE if c not in set(jfeat.PEDF) and ZT[c].notna().any()])
     _nz = ZT.groupby(KEY).ngroups
-    TE['f'] = jz1.predict(jz1.fit_resid(ZT, FZ, CATF, log=log), TE, FZ); del ZT; gc.collect()
+    _zm = jz1.fit_resid(ZT, FZ, CATF, log=log); TE['f'] = jz1.predict(_zm, TE, FZ); del ZT; gc.collect()
     TE['型'] = np.where(TE['f'] >= ZF.get('かなりのしきい', 9e9), '市場よりかなり来やすい型', np.where(TE['f'] >= ZF['上のしきい'], '市場より来やすい型', np.where(TE['f'] <= ZF['下のしきい'], '市場より来にくい型', '')))
     log('市場のずれ', '学んだレース', _nz, 'f の標準偏差', round(float(TE['f'].std()), 4),
         '来やすい型', round(float((TE['型'] == '市場より来やすい型').mean()) * 100, 1), '%・来にくい型', round(float((TE['型'] == '市場より来にくい型').mean()) * 100, 1), '%')
+    try:      # 型の理由（f の材料ごとの寄与を、まとまりごとに足して、型の向きに効いた大きい2つ。jk_reason.py）。出せなくても一覧は出す。型・f・見込みは変えない
+        import jk_reason
+        TE['理由'] = jk_reason.reasons(jz1.contrib(_zm, TE, FZ), FZ, TE['型'].values)
+        _rs = pd.Series([x for t, r in zip(TE['型'], TE['理由']) if t for x in r.split('、') if x]).value_counts()
+        log('型の理由', '付いた馬', int(((TE['型'] != '') & (TE['理由'] != '')).sum()), '／型の馬', int((TE['型'] != '').sum()), '／多いまとまり', _rs.head(6).to_dict())
+    except Exception as _e:
+        TE['理由'] = ''; log('型の理由', '出せなかった', repr(_e)[:200])
+    del _zm; gc.collect()
 TE['逃げ順'] = TE.groupby(KEY)['p先頭'].rank(ascending=False, method='first')
 TE['脚質'] = np.where((TE['逃げ順'] == 1) & (TE['p先頭'] >= 0.3), '逃げ', np.where(TE['p先行'] >= 0.5, '先行', ''))
 TE['順位'] = TE.groupby(KEY)['p3'].rank(ascending=False, method='first').astype(int)
@@ -227,7 +235,7 @@ for (place, rno), g in sorted(TE.groupby(['場', 'Ri']), key=lambda kv: (order.g
             tp = '前走は速い流れを差した' if (pc <= 0.953 and sh >= 0.7) else ('前走は遅い流れを前で粘った' if (pc >= 1.021 and sh <= 0.3) else '')
         return dict(逃げ型=bool((v('先頭率5') or 0) >= 0.4), 出遅れくせ=bool((v('前走数') or 0) >= 5 and (v('発走不利5') or 0) >= 2), 展開型=tp)
     hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 順位=int(r['順位']), 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'],
-               不利明け=r['不利明け'], 向き=r['向き'], 型=r['型'], **_tags(r), 連対の素=round(float(r['p2素']) * 100, 1), **({'連対': round(float(r['p2']) * 100)} if RCAL else {})) for _, r in g.iterrows()]
+               不利明け=r['不利明け'], 向き=r['向き'], 型=r['型'], **({'理由': r['理由']} if r['型'] and isinstance(r.get('理由'), str) and r.get('理由') else {}), **_tags(r), 連対の素=round(float(r['p2素']) * 100, 1), **({'連対': round(float(r['p2']) * 100)} if RCAL else {})) for _, r in g.iterrows()]
     _pc = lambda h: f"（連対{h['連対']}%・1着{h['一着']}%）" if '連対' in h else f"（{h['一着']}%）"
     tp = top_pairs(g)
     wp = jk_wide.top_wide(g['馬番'].astype(int).values, g['p1'].values, WCAL) if WCAL else []      # ワイドの組の見込み（検証計画 WD3）
@@ -235,7 +243,7 @@ for (place, rno), g in sorted(TE.groupby(['場', 'Ri']), key=lambda kv: (order.g
                             馬連=[dict(組=a, 見込み=round(b * 100)) for a, b in tp], ワイド=[dict(組=a, 見込み=round(b * 100)) for a, b in wp]))
     lines.append(head)
     for h in hs[:5]:
-        tail = ' '.join(x for x in (h['向き'], h['脚質'], h['印'], h['不利明け'], h['型']) if x)
+        tail = ' '.join(x for x in (h['向き'], h['脚質'], h['印'], h['不利明け'], h['型'] + ('（' + h['理由'] + '）' if h.get('理由') else '')) if x)
         lines.append(f" {h['馬番']:>2}番 {h['馬名']} {h['三着内']}%{_pc(h)}{tail}".rstrip())
     for h in hs[5:]:
         if h['不利明け']: lines.append(f" ほか {h['馬番']}番 {h['馬名']} {h['三着内']}%{_pc(h)}{h['不利明け']}（評価{h['順位']}番目）")
