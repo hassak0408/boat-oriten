@@ -42,8 +42,11 @@ jobs:
           for i in $(seq 1 75); do
             git -C store fetch -q --depth 1 origin main && git -C store reset -q --hard origin/main
             if [ -f "store/data/picks/$D.json" ]; then echo "5場の一覧あり（全部の場のデータは今朝の分）"; exit 0; fi
+            # 全部の場の月のデータを今日もう読んであれば（5場の開催が無い日も chiho-pick が読む）、それを使う。月のデータは1日1回の決まり
+            if python3 -c "import json,sys; d=sys.argv[1]; r=json.load(open('store/data_all/report.json',encoding='utf-8')); t=(r.get('race_'+d[:6]) or {}).get('取った日',''); sys.exit(0 if t.replace('-','')[:8]==d else 1)" "$D"; then echo "全部の場のデータは今日もう読んである。それを使う"; exit 0; fi
             f="store/data/daily/$D/race_meta.json"
-            if [ -f "$f" ] && grep -q '"今日のレース": 0' "$f"; then echo "5場の開催なし。全部の場のデータはここで読む"; echo "READ=1" >> "$GITHUB_ENV"; exit 0; fi
+            # 5場の開催が無い日で、40分待っても今日の分が無ければ、ここで読む（12/5 は chiho-pick と二重に読み、保存でぶつかって一覧を失った）
+            if [ -f "$f" ] && grep -q '"今日のレース": 0' "$f" && [ "$i" -ge 20 ]; then echo "5場の開催なし。40分待っても今日の全部の場のデータが無いので、ここで読む"; echo "READ=1" >> "$GITHUB_ENV"; exit 0; fi
             sleep 120
           done
           echo "待ちきれなかったので、今ある全部の場のデータで作る"
@@ -84,7 +87,7 @@ jobs:
           git commit -q -m "5場の外の場の一覧 $DAY"
           for i in 1 2 3 4 5; do
             if git push origin HEAD:main; then exit 0; fi
-            git fetch -q --depth 5 origin main && (git rebase -q origin/main || git rebase --abort)
+            git fetch -q --depth 5 origin main && (git rebase -q -X theirs origin/main || git rebase --abort)      # ぶつかったら自分の分を残す（月の表はどちらも今日の分）
             sleep 5
           done
           echo "保存できなかった"; exit 1
