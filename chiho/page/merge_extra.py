@@ -4,8 +4,9 @@
 import os, sys, json, glob, pandas as pd
 store, extra, day, tmp = sys.argv[1:5]
 fa = f'{store}/data/picks/{day}.json'
-A = json.load(open(fa, encoding='utf-8')) if os.path.exists(fa) else {'レース': [], '作った時刻': ''}      # 5場に開催が無い日は外の場だけ
 B = json.load(open(f'{extra}/data/picks/{day}.json', encoding='utf-8'))
+A = json.load(open(fa, encoding='utf-8')) if os.path.exists(fa) else {'日付': day, 'レース': [], '作った時刻': '', **({'材料': B['材料']} if B.get('材料') else {})}      # 5場に開催が無い日は外の場だけ（12/5：日付が無くてページが作れなかったので足す）
+A.setdefault('日付', day)
 for r in B['レース']:
     for h in r['馬']:
         if '来やすい' in (h.get('型') or ''): h['型'] = ''; h.pop('理由', None)
