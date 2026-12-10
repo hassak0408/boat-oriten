@@ -61,6 +61,7 @@ def same_side(X, wet_today):
 H = same_side(H, H['馬場'].isin(['重', '不良']).values)
 log('足した材料', {c: round(float(H[c].notna().mean()), 3) for c in NEWF}, '叩き戦目の割合', H['叩き戦目'].value_counts(normalize=True).round(3).sort_index().to_dict())
 H = H[~H['予測'] & (H['年'] >= 2017)].copy()
+H['年月日'] = H['競走年月日']; H['場'] = H['競馬場']; H['R'] = H['レース番号']
 H['着'] = pd.to_numeric(H['着'], errors='coerce')
 for y in YEARS:
     tr = H[H['年'] < y]; te = H[H['年'] == y]
