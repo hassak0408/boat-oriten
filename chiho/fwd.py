@@ -64,10 +64,15 @@ def jra_results():
         out[(k[0], k[1], int(k[2]))] = dict(fin=dict(zip(num(g['馬番']), num(g['着順']))), pop=dict(zip(num(g['馬番']), num(g['人気']))), odds=dict(zip(num(g['馬番']), num(g['単勝オッズ']))), W={})
     for _, r in R.iterrows():
         k = (r['年月日'], r['場'], int(r['R'])); p = json.loads(r['払戻']) if r.get('払戻') else {}; w = p.get('ワイド')
+        if k in out:   # レースの組（SN2）：重賞・オープン・条件戦・新馬と未勝利・障害
+            g_, c_ = r.get('格', ''), r.get('条件', '')
+            out[k]['cls'] = '障害' if r.get('芝ダ', '') == '障害' else '重賞' if g_ in ('GI', 'GII', 'GIII') else 'オープン' if c_ == 'オープン' else '条件戦' if c_ in ('1勝', '2勝', '3勝') else '新馬・未勝利'
         if k not in out or not w or len(w) != 3: continue
         fin = out[k]['fin']; t = sorted((v, n) for n, v in fin.items() if v == v and v <= 3)
         if [v for v, _ in t] != [1, 2, 3]: continue
         a, b, c = (int(n) for _, n in t); out[k]['W'] = {frozenset((a, b)): w[0], frozenset((a, c)): w[1], frozenset((b, c)): w[2]}
+        fk = p.get('複勝') or []
+        if len(fk) >= 3: out[k]['F'] = {a: fk[0], b: fk[1], c: fk[2]}
     return out
 
 
@@ -138,6 +143,23 @@ for k, r in PK['中央'].items():
         if k[0] >= R1C_FROM and h.get('連対の素') is not None:
             p = h['連対の素'] / 100; q = 1 / (1 + np.exp(-(R1C['alpha'] + R1C['beta'] * L(p)))); b = min(int(q * 10), 9); x = bands.setdefault(b, [0, 0.0, 0, 0.0]); x[0] += 1; x[1] += q; x[2] += fin[h['馬番']] <= 2; x[3] += p
 lines += [f'【中央】市場のずれの印（11/14〜16 は Z1、11/21〜 は Z2。{len(zr)}レース。1,000レースで判断）', f'  ZS2：来やすい型（かなりも含む）で単勝3〜6倍（11/21〜）：{ZB[0]}頭・1着 {ZB[1]}・回収 {pct(ZB[2] / 100, ZB[0])}', f'  AC3b：同じ形を、窓口で見える締切前のオッズ（1分以上前のいちばんあとの回）で3〜6倍に選んだ時：{ZBw[0]}頭・1着 {ZBw[1]}・回収 {pct(ZBw[2] / 100, ZBw[0])}'] + [f'  {nm}：{v[0]}頭・1着 {v[1]}・市場の見込みの和 {v[2]:.1f}（実際÷市場 {v[1] / v[2]:.2f}）' if v[2] else f'  {nm}：まだ無い' for nm, v in Z.items()] + ['']
+# SN2：中央の重賞・オープンの★（来やすい型 f≥0.165 × 4〜9番人気、1レース1頭＝f がいちばん高い馬）の単勝（検証計画 SN2。12/12〜2027年末。途中では判断しない）
+SN2_FROM, SN2_TO = '20261212', '20271231'; S2a, S2w = [], []
+for k, r in PK['中央'].items():
+    if not (SN2_FROM <= k[0] <= SN2_TO) or k not in RES['中央']: continue
+    res = RES['中央'][k]
+    if res.get('cls') not in ('重賞', 'オープン'): continue
+    fin, od = res['fin'], res['odds']; sw = snap_last('中央', k[0]).get((k[1], k[2]), {})
+    for pm_, out_ in ({h['馬番']: res['pop'].get(h['馬番']) for h in r['馬']}, S2a), ({n: v[1] for n, v in sw.items()}, S2w):
+        cand = [h for h in r['馬'] if h.get('f') is not None and h['f'] >= 0.165 and pm_.get(h['馬番']) is not None and 4 <= pm_[h['馬番']] <= 9 and fin.get(h['馬番']) == fin.get(h['馬番'])]
+        if not cand: continue
+        n = max(cand, key=lambda x: x['f'])['馬番']; fav = [m for m in sorted(pm_, key=lambda m: pm_[m] if pm_[m] == pm_[m] else 99) if pm_[m] in (1, 2)][:2]
+        out_.append((k[0], od[n] * 100 if fin.get(n) == 1 else 0.0, sum(res['W'].get(frozenset((n, m)), 0) for m in fav), res.get('F', {}).get(n, 0)))
+def _sn(L_, lab):
+    if not L_: return f'  {lab}：まだ無い'
+    D_ = pd.DataFrame(L_, columns=['日', '単', 'ワ', '複'])
+    return f"  {lab}：{len(D_)}レース・単勝 的中 {(D_['単'] > 0).mean() * 100:.1f}%・回収 {D_['単'].sum() / len(D_):.1f}%／数字だけ：ワイド ★−1・2番人気の2点 {D_['ワ'].sum() / (2 * len(D_)):.1f}%・複勝 {D_['複'].sum() / len(D_):.1f}%"
+lines += ['【中央】SN2：重賞・オープンの★（来やすい型×4〜9番人気、1レース1頭）の単勝（12/12〜2027年末。途中では判断しない）', _sn(S2w, '窓口で見える人気で4〜9番人気'), _sn(S2a, '数字だけ：確定の人気で4〜9番人気'), '']
 lines += ['【中央】連対の見込み（R1中央c。11/14〜。40〜70%の帯が500頭ずつたまったら判断）'] + [f'  {b * 10}〜{b * 10 + 10}%：{v[0]}頭・直した見込み {v[1] / v[0] * 100:.1f}%・実際 {v[2] / v[0] * 100:.1f}%（直す前の見込み {v[3] / v[0] * 100:.1f}%）' for b, v in sorted(bands.items())] + ['']
 # 6) ZN1・ZN2
 ZN = {'市場よりかなり来やすい型': [0, 0, 0.0], '市場より来やすい型': [0, 0, 0.0], '市場より来にくい型': [0, 0, 0.0], '印なし': [0, 0, 0.0]}; ZN2 = [0, 0, 0.0]; ZN2w = [0, 0, 0.0]; znr = set()
