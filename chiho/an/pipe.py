@@ -144,6 +144,27 @@ if _AIT and 'E馬' in H:
     H, ADDF = jk_elo.add_elo_rel(H, KEY, ['E馬', 'E騎'])
     ADDF += ['後数1', '後着率1', '後3率1', '後指数差1', '後数3', '後着率3', '後3率3', '後指数差3']
     log('相手の材料', len(ADDF), '今日の馬で点数のある割合', round(float(H.loc[H['予測'], 'E馬'].notna().mean()), 3))
+# ローテーションと馬場の得手不得手（検証計画 RT1。2026-12-10 のはっさくさん「出走のローテーション、好走したときの馬場状態など考慮できるところは多いんじゃない?」から）。
+# その馬の、その日より前の5場の走りだけで数える。順を学ぶモデル（jsoft）にだけ足す（HGB の3着内と型の f は今の材料のまま）。今日の馬場は朝は分からないので良の側。
+RTF = []
+if SOFT and (NFIX.get('ローテと馬場') or os.environ.get('CHIHO_RT1') == '1'):
+    H = H.reset_index(drop=True)
+    _D = H[['馬', '日', 'レース番号', '馬場', '着率', '間隔', '予測']].copy(); _D['_r'] = pd.to_numeric(_D['レース番号'], errors='coerce')
+    _D = _D.sort_values(['馬', '日', '_r'], kind='mergesort'); _gm = _D.groupby('馬', sort=False)
+    _D['間隔2'] = _gm['間隔'].shift(1)
+    _blk = (_D['間隔'].isna() | (_D['間隔'] >= 60)).astype(int).groupby(_D['馬']).cumsum()
+    _D['叩き戦目'] = (_D.groupby([_D['馬'], _blk]).cumcount() + 1).clip(upper=5).astype(float)      # 60日以上あいた後の何戦目か（1＝休み明け初戦・初出走）
+    _done = (~_D['予測'].astype(bool)) & _D['着率'].notna(); _rr = _D['着率'].where(_done, 0.0).astype(float)
+    for _nm, _m in (('重', _D['馬場'].isin(['重', '不良']) & _done), ('良', _D['馬場'].isin(['良', '稍重']) & _done)):
+        _c = _m.astype(float); _s = _rr * _c
+        _ce = _c.groupby(_D['馬']).cumsum() - _c; _se = _s.groupby(_D['馬']).cumsum() - _s
+        _D[_nm + '走'] = _ce; _D[_nm + '着率'] = (_se / _ce).where(_ce > 0)
+    _D['道悪差'] = _D['重着率'] - _D['良着率']
+    for _c in ('間隔2', '叩き戦目', '重走', '良走', '重着率', '良着率', '道悪差'): H[_c] = _D[_c].reindex(H.index)
+    _wet = H['馬場'].isin(['重', '不良']).values
+    H['同馬場走'] = np.where(_wet, H['重走'], H['良走']); H['同馬場着率'] = np.where(_wet, H['重着率'], H['良着率'])
+    RTF = ['間隔2', '叩き戦目', '重走', '良走', '重着率', '良着率', '道悪差', '同馬場走', '同馬場着率']
+    log('ローテと馬場の材料（RT1）', {c: round(float(H.loc[H['予測'], c].notna().mean()), 3) for c in RTF})
 TRN = H[(H['年'] >= 2017) & (H['年'] <= Y - 1) & ~H['予測']]
 TE = H[H['予測']].copy()
 FE3 = [c for c in FEATS + NEW + (EXTRA3 if USE3 else []) if c not in BW] + JF
@@ -152,6 +173,8 @@ if SOFT and NFIX.get('展開の材料'):      # 展開の材料（脚質の予�
 FES = [c for c in FEATS + SF if c not in BW]
 FE3P = FE3 + ADDF      # 順を学ぶモデルの材料
 if _AIT.get('HGBにも'): FE3 = FE3P
+FE3P0 = list(FE3P)      # 型の f は今の材料のまま（★ などのしきいを変えないため。RT1）
+FE3P = FE3P + RTF       # 順を学ぶモデルにだけ、ローテーションと馬場の材料を足す（RT1。RTF が空なら今のまま）
 BIG = dict(max_leaf_nodes=63, min_samples_leaf=200, learning_rate=0.05, max_iter=2000, l2_regularization=1.0, n_iter_no_change=30)
 SMALL = dict(max_leaf_nodes=15, min_samples_leaf=1500, learning_rate=0.05, max_iter=500)
 for tgt, col, FE, P, rows, seeds in ((('3着内', 'p3', FE3, BIG, TRN, (0, 1, 2) if SOFT else (0,)),) + ((('勝', 'p1', FE3, BIG, TRN, (0,)),) if not SOFT else ()) +
@@ -232,7 +255,7 @@ if _zf:      # 市場のずれの型（検証計画 ZN1）：人気の順×頭�
     ZT = TRN.copy(); ZT['年月日'] = ZT['競走年月日']; ZT['場'] = ZT['競馬場']; ZT['R'] = ZT['レース番号']; ZT['着'] = pd.to_numeric(ZT['着'], errors='coerce'); ZT['人気'] = pd.to_numeric(ZT['人気'], errors='coerce')
     ZT = ZT[(ZT['n'] >= 5) & ZT['人気'].groupby([ZT[k] for k in KEY]).transform(lambda s: s.notna().all()) & (ZT.groupby(KEY)['勝'].transform('sum') >= 1)].copy()
     jz1.nar_prior(ZT, [], KEY)
-    FZ = [c for c in FE3P if ZT[c].nunique(dropna=True) >= 2]
+    FZ = [c for c in FE3P0 if ZT[c].nunique(dropna=True) >= 2]
     _zm = jz1.fit_resid(ZT, FZ, ['場c', '馬場c', '天候c', '性c'], log=log); TE['f'] = jz1.predict(_zm, TE, FZ); del ZT
     TE['型'] = np.where(TE['f'] >= _zf['かなりのしきい'], '市場よりかなり来やすい型', np.where(TE['f'] >= _zf['上のしきい'], '市場より来やすい型', np.where(TE['f'] <= _zf['下のしきい'], '市場より来にくい型', '')))
     try:      # 型の理由（2026-12-02 のはっさくさんの「来にくい来やすいの理由つけてくれると分かりやすいかな」）：f の材料ごとの寄与を、まとまりごとに足して型の向きに効いた2つ
