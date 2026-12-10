@@ -60,6 +60,19 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .cond.dirt { background: var(--dirt-soft); color: var(--dirt) }
 .rh .warn { font-size: .76rem; color: var(--flag); font-weight: 700 }
 .rh .nextlabel { font-size: .74rem; font-weight: 700; color: var(--turf); letter-spacing: .04em }
+/* レースの形の札（検証計画 NK1。12/10 のはっさくさん「抜けて上なら指数をハッキリ・拮抗ならハッキリ拮抗」） */
+.shape { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: .9rem }
+.shape .lb { font-weight: 800; font-size: .85rem; padding: 1px 9px; border-radius: 6px; letter-spacing: .04em; white-space: nowrap }
+.shape.s1 .lb { background: var(--turf); color: var(--card) }
+.shape.s2 .lb { background: var(--turf-soft); color: var(--turf); box-shadow: inset 0 0 0 1px var(--turf) }
+.shape.s0 .lb { background: var(--bar-bg); color: var(--muted) }
+.shape .bet { font-family: var(--f-num); font-weight: 700 }
+.shape .note { color: var(--muted); font-size: .8rem }
+.shape-mini { font-weight: 800; font-size: .78rem; padding: 0 7px; border-radius: 6px; white-space: nowrap }
+.shape-mini.s1 { background: var(--turf); color: var(--card) }
+.shape-mini.s2 { background: var(--turf-soft); color: var(--turf); box-shadow: inset 0 0 0 1px var(--turf) }
+.shape-mini.s0 { background: var(--bar-bg); color: var(--muted) }
+.hr .bar.lead span { background: var(--turf); color: var(--card); border-radius: 5px; font-weight: 800; text-align: center }
 /* 馬の行：スマホでは1行目に馬名と印、2行目に棒と数字（馬名が細切れにならないように）。広い画面では1行に並べる */
 .hr { display: grid; grid-template-columns: 1.7rem 2.1rem minmax(0, 1fr); column-gap: 8px; row-gap: 3px; align-items: center;
   padding: 7px 12px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
@@ -138,6 +151,8 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
         <li>5場（盛岡・水沢・園田・姫路・笠松）の走りと成績から作った評価です。人気・オッズは見ていません。朝の出馬表で計算し、昼の見直しで馬体重と、その日の前のレースの結果を足しています。</li>
         <li><b>平均タイム</b>＝前の3走のタイム指数の平均。こちらはレースをまたいでくらべられる数。80＝その場・その距離の勝ち馬のふつうの速さで、1000mあたり0.1秒速いごとに＋1（1600mで1馬身ほど）。その日の馬場の速さも直してある。地方は、5場とほかの地方の場の、その場・距離・馬場の勝ち馬（2016〜2019年）が基準なので、同じ場の馬どうしでくらべるのがいちばん確か。数字が無い馬は、前の走りの記録がありません。</li>
         <li><b>指数</b>＝AIの評価を1つの数にしたもの（棒の長さも同じ）。50がこのレースの平均の馬で、10上がるごとに1着の見込みが2倍（60＝平均の2倍、70＝4倍、40＝半分）。このレースの中でくらべる数で、ほかのレースの指数とはくらべられません。並びは3着内の見込みの順なので、1着の見込みから出す指数とは順が入れかわることがあります（頭向きの馬は指数が高め）。</li>
+        <li><b>レースの形の札</b>（12/10から。はっさくさんの決め方。各レースの見出しの下）：<span class="shape-mini s1">1頭抜け</span>＝指数の1位と2位の差が10以上。軸は1位で、ワイドの相手はほかの指数55以上の馬を高い順に2頭まで（いなければ「相手なし」。1頭抜けのレースの約半分）。<span class="shape-mini s2">2頭抜け</span>＝1頭抜けでなく、指数の3位が50未満。指数の1・2位のワイド。<span class="shape-mini s0">拮抗</span>＝どちらでもない（抜けた馬なし）。抜けた馬の指数は色つきで出します。
+          これまで（5場、2021〜26年）の当たり方：1頭抜けはレースの約4割で、1位の1着は約54%・3着内は8割強。相手のいるレースのワイド（2点まで）は約5割当たり、軸が来やすい型なら約55%。2頭抜けは約1割で、1・2位のワイドは約54%当たり、どちらかが来やすい型なら約58%。拮抗は約5割で、1位の1着は約3割・3着内は約64%、1・2位のワイドは約35%。どの札も、ワイドの戻りは100%に届いていません（買えば得という印ではなく、レースの形を見分ける札です）。札はこのページの指数で決めるので、取消を外した後の指数で付けています。</li>
         <li>出走取消の馬は、ページを作った時までに分かった分を外して、ほかの馬の数字（1着・連対・3着内・指数・馬連・ワイド）を直しています。外したレースには「取消 4番を外した」と出ます。そのあとに出た取消は入っていません。</li>
         <li>「次のレースへ」（右下と、上の「数字」の段の右）で、まだ発走していない次のレースまで飛びます（会場のタブを選んでいるときは、その場の次のレース）。終わったレースは1行にたたみます（押すと開きます）。</li>
         <li><b>1着・連対・3着内</b>（「割り振り」のとき）＝レースの全部の馬で足すと、どれも100%になるように割り振った数。1着の席、1〜2着の2つの席、1〜3着の3つの席を、どの馬がどれだけ取りそうか。その馬が2着以内・3着以内に来る見込みそのものは「来る見込み」に切りかえると出ます（割り振りの連対のほぼ2倍、3着内のほぼ3倍）。3着内の見込みは、11/17からのレース（16日・2,848頭）で、どの帯も見込みどおりでした（全体で実際÷見込み 1.01）。</li>
@@ -184,6 +199,30 @@ function to100(vals) {
 }
 // 指数（ファイルに無いときは1着の見込みから出す。50＝平均の馬、10で2倍）
 function idxOf(h, n) { if (h['指数'] != null) return h['指数']; const p = Math.max(h['一着'], 0.5) / 100; return Math.round(Math.min(100, Math.max(0, 50 + 10 / Math.LN2 * Math.log(p * n)))); }
+// レースの形の札（検証計画 NK1。はっさくさんの決め方）：1頭抜け＝指数の1位と2位の差が10以上（軸＝1位、相手＝ほかの指数55以上を高い順に2頭まで）。
+// 2頭抜け＝そうでなく、指数の3位が50未満（1・2位のワイド）。拮抗＝どちらでもない。同じ指数なら1着の見込みの高い方を上にする
+function shapeOf(r) {
+  const n = r['馬'].length;
+  if (n < 3) return null;
+  const hs = r['馬'].map(h => ({ h, ix: idxOf(h, n), p: h['p1'] ?? (h['一着'] ?? 0) / 100 })).sort((a, b) => (b.ix - a.ix) || (b.p - a.p));
+  const gap = hs[0].ix - hs[1].ix;
+  if (gap >= 10) return { kind: 1, gap, lead: [hs[0].h], mates: hs.slice(1).filter(x => x.ix >= 55).slice(0, 2).map(x => x.h) };
+  if (hs[2].ix < 50) return { kind: 2, gap, lead: [hs[0].h, hs[1].h], mates: [] };
+  return { kind: 0, gap, lead: [], mates: [] };
+}
+function shapeLine(sp) {
+  if (!sp) return '';
+  const up = h => (h['型'] || '').includes('来やすい');
+  if (sp.kind === 1) {
+    const a = sp.lead[0]['馬番'];
+    return `<div class="shape s1"><span class="lb">1頭抜け</span><span>軸 <b class="bet">${a}番</b>（指数2位と${sp.gap}差）</span>` +
+      (sp.mates.length ? `<span>ワイド <b class="bet">${sp.mates.map(m => a + '-' + m['馬番']).join('・')}</b></span>` : '<span class="note">相手なし（指数55以上の馬がいない）</span>') +
+      (up(sp.lead[0]) ? '<span class="note">軸は来やすい型</span>' : '') + '</div>';
+  }
+  if (sp.kind === 2) return `<div class="shape s2"><span class="lb">2頭抜け</span><span>ワイド <b class="bet">${sp.lead[0]['馬番']}-${sp.lead[1]['馬番']}</b></span>` +
+    (sp.lead.some(up) ? '<span class="note">来やすい型あり</span>' : '') + '</div>';
+  return `<div class="shape s0"><span class="lb">拮抗</span><span class="note">抜けた馬なし（1位と2位の差${sp.gap}）</span></div>`;
+}
 const tabs = document.getElementById('tabs');
 views.forEach(v => {
   const b = document.createElement('button'); b.type = 'button'; b.id = 'tab-' + v; b.textContent = v;
@@ -207,6 +246,7 @@ function raceCard(r, state) {
   const mid = /^直した/.test(r['昼の見直し'] || '');
   const sh1 = to100(r['馬'].map(h => h['一着'])), sh2 = to100(r['馬'].map(h => h['連対'] ?? null)), sh3 = to100(r['馬'].map(h => h['三着内']));
   const m1 = mid ? to100(r['馬'].map(h => h['朝の一着'] ?? null)) : [], m3 = mid ? to100(r['馬'].map(h => h['朝の三着内'] ?? null)) : [];      // 朝の数字も同じ割り振りで出す
+  const sp = shapeOf(r); const leadNo = new Set(sp ? sp.lead.map(h => h['馬番']) : []);
   const rows = r['馬'].map((h, k) => {
     const tags = [];
     // 平均タイム指数（過去3走）：80＝その場・距離の勝ち馬のふつうの速さ、1000mあたり0.1秒速いごとに＋1
@@ -227,7 +267,7 @@ function raceCard(r, state) {
     const chg = (mid && a1 != null && (a1 !== v1 || a3 !== v3)) ? `<span class="chg">朝は 1着${a1}%・3着内${a3}%</span>` : '';
     return `<div class="hr ${cls}"><span class="rk">${h['順位']}</span><span class="um">${h['馬番']}</span>` +
       `<div class="hn"><span class="n">${esc(h['馬名'])}</span>${tags.join('')}${chg}</div>` +
-      `<div class="st"><div class="bar"><i><b style="width:${ix}%"></b></i><span>${ix}</span></div>` +
+      `<div class="st"><div class="bar${leadNo.has(h['馬番']) ? ' lead' : ''}"><i><b style="width:${ix}%"></b></i><span>${ix}</span></div>` +
       `<span class="tv">${tv}</span><span class="p1">${pct(v1)}</span><span class="p1">${pct(v2)}</span><span class="p1">${pct(v3)}</span></div></div>`;
   }).join('');
   const wides = (r['ワイド'] || []).map(p => `<span>${esc(p['組'])} <b>${p['見込み']}%</b></span>`).join('');
@@ -240,7 +280,7 @@ function raceCard(r, state) {
     (r['馬場'] ? `<span class="t">馬場 ${esc(r['馬場'])}</span>` : '') + `<span class="pace">前に行く馬 ${front}頭</span>` +
     (isNew ? '<span class="warn">新馬：人気を重く</span>' : '') + (mid ? '<span class="mid">昼に見直し</span>' : '') +
     (r['取消'] ? `<span class="warn">取消 ${esc(r['取消'])}番を外した</span>` : '') +
-    (state === 'next' ? '<span class="nextlabel">次のレース</span>' : '') + `</div>` +
+    (state === 'next' ? '<span class="nextlabel">次のレース</span>' : '') + `</div>` + shapeLine(sp) +
     `<div class="hr hd"><span class="rk">順</span><span class="um">馬番</span><div class="hn">馬名</div>` +
     `<div class="st"><span>指数</span><span>平均タイム</span><span class="p1">1着</span><span class="p1">連対</span><span class="p1">3着内</span></div></div>${rows}` +
     (pairs ? `<div class="pairs"><span>馬連</span>${pairs}${any3}</div>` : '') +
