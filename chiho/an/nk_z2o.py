@@ -1,6 +1,6 @@
 """5場の外の場：SN8（検証計画「★の単勝を、場のまとまりごとに確かめる」）のための見込み。
 nk_z2.py（ZN1 市場のずれ）と同じ作り方を、nk_pipeo.py と同じ「まとまりの場のデータだけ」で動かす。Y年は 2017〜Y−1年で学ぶ。
-出力：STORE/data/exp/nk_z2o_<まとまり>_pred_年.csv.gz（f・pm・勝・人気・単勝の払戻）。ログに出すのはまとめの数字だけ。
+出力：STORE/data/exp/nk_z2o_g<番号>_pred_年.csv.gz（ファイル名は英数字だけ。日本語の名前は保存の段の git で引っかかる）（f・pm・勝・人気・単勝の払戻）。ログに出すのはまとめの数字だけ。
 使い方：python chiho/an/nk_z2o.py STORE まとまりの番号 [年…]  （1＝名古屋・金沢、2＝佐賀・高知、3＝門別、4＝南関東）"""
 import os, sys, glob, shutil, tempfile, numpy as np, pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -69,5 +69,5 @@ for y in YEARS:
     o['f'] = jz1.predict(ms, te, F)
     log(y, '年', len(o), '頭・f の標準偏差', round(float(o['f'].std()), 4))
     os.makedirs(f'{store}/data/exp', exist_ok=True)
-    o.to_csv(f'{store}/data/exp/nk_z2o_{GN}_pred_{y}.csv.gz', index=False)
+    o.to_csv(f'{store}/data/exp/nk_z2o_g{gno}_pred_{y}.csv.gz', index=False)
 log('できた')
