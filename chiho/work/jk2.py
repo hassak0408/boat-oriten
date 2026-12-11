@@ -1,58 +1,52 @@
-# JK2：中央の騎手の見方の直し（検証計画 JK2）。M8 の見込みに騎手ごとの係数を掛けて、もう一方の期間で当て分けが良くなるか
+# JK2：騎手の腕（オッズとくらべた3着内の倍）の印は、次の年も当たるか（検証計画 JK2。決めごとは数える前に書いた：9efc213）
 import glob, numpy as np, pandas as pd
-rng = np.random.default_rng(79)
-ST = '/home/claude/chiho-keiba'; K = ['年月日', '場', 'R']
-def s(v): return pd.to_numeric(v, errors='coerce').astype('Int64').astype(str)
-M = pd.concat([pd.read_csv(f, dtype=str) for f in sorted(glob.glob(f'{ST}/jra/exp/m8_pred_*.csv.gz'))])
-for c in ('R', '馬番'): M[c] = s(M[c])
-for c in ('p1_EV', 'p3_EV', '勝', '3着内', '単勝オッズ', 'n'): M[c] = pd.to_numeric(M[c], errors='coerce')
-J = pd.concat([pd.read_csv(f, dtype=str, usecols=['年月日', '場', 'R', '馬番', '騎手']) for f in sorted(glob.glob(f'{ST}/jra/data/202[1-6]/*_horses.csv.gz'))])
-for c in ('R', '馬番'): J[c] = s(J[c])
-J['騎手'] = J['騎手'].fillna('').str.replace(' ', '').str.replace('　', '')
-J.loc[J['騎手'].str.contains('島克駿'), '騎手'] = '鮫島克駿'
-D = M.merge(J.drop_duplicates(K + ['馬番']), on=K + ['馬番'], how='left')
-D = D[D['p1_EV'].notna() & D['p3_EV'].notna() & D['騎手'].notna() & (D['騎手'] != '')]
-D = D[D.groupby(K)['勝'].transform('sum') == 1].copy()
-D['p1'] = D['p1_EV'] / D.groupby(K)['p1_EV'].transform('sum')
-D['p3'] = D['p3_EV'].clip(1e-4, 0.97); D['nn'] = D.groupby(K)['馬番'].transform('count')
-D['p3'] = (D['p3'] * np.minimum(3, D['nn']) / D.groupby(K)['p3'].transform('sum')).clip(1e-4, 0.97)
-D['pm'] = (1 / D['単勝オッズ']).where(D['単勝オッズ'] > 0); D['pm'] = D['pm'] / D.groupby(K)['pm'].transform('sum')
-D['期'] = np.where(D['年月日'] <= '20231231', 1, 2)
-print('馬', len(D), 'レース', D.groupby(K).ngroups, '騎手', D['騎手'].nunique(), '年', D['年月日'].min(), D['年月日'].max())
-def theta(S, a1, a3):
-    g = S.groupby('騎手'); t1 = np.log((g['勝'].sum() + a1) / (g['p1'].sum() + a1)); t3 = np.log((g['3着内'].sum() + a3) / (g['p3'].sum() + a3)); return t1, t3
-def apply(T, t1, t3, col='p1'):
-    x1 = T['騎手'].map(t1).fillna(0.0).values; x3 = T['騎手'].map(t3).fillna(0.0).values
-    q1 = T[col].values * np.exp(x1); q1 = q1 / pd.Series(q1, index=T.index).groupby([T[k] for k in K]).transform('sum').values
-    lo = np.log(T['p3'] / (1 - T['p3'])).values + x3; q3 = 1 / (1 + np.exp(-lo))
-    q3 = np.clip(q3 * np.minimum(3, T['nn'].values) / pd.Series(q3, index=T.index).groupby([T[k] for k in K]).transform('sum').values, 1e-4, 0.97)
-    return q1, q3
-def evaluate(a1, a3, show=True):
-    res = []
-    for fit, test in ((1, 2), (2, 1)):
-        S = D[D['期'] == fit]; T = D[D['期'] == test].copy(); t1, t3 = theta(S, a1, a3); q1, q3 = apply(T, t1, t3)
-        w = (T['勝'] == 1).values; y = T['3着内'].values
-        l1a = -np.log(T['p1'].values[w]); l1b = -np.log(q1[w])
-        l3a = -(y * np.log(T['p3'].values) + (1 - y) * np.log(1 - T['p3'].values)); l3b = -(y * np.log(q3) + (1 - y) * np.log(1 - q3))
-        days = T['年月日'].values; ds = np.sort(np.unique(days)); Wt = rng.poisson(1.0, (1000, len(ds)))
-        def bd(a, b, dd):
-            dix = np.searchsorted(ds, dd); return (Wt @ np.bincount(dix, a - b, len(ds))) / (Wt @ np.bincount(dix, None, len(ds)))
-        b1 = bd(l1b, l1a, days[w]); b3 = bd(l3b, l3a, days)
-        T['q1'] = q1; top = T.loc[T.groupby(K)['p1'].idxmax()]; topq = T.loc[T.groupby(K)['q1'].idxmax()]
-        pm_ok = T['pm'].notna().values
-        qm, _ = apply(T[pm_ok].assign(p1=T.loc[pm_ok, 'pm']), t1, t3); wm = (T.loc[pm_ok, '勝'] == 1).values
-        lm = (-np.log(qm[wm])).mean() - (-np.log(T.loc[pm_ok, 'pm'].values[wm])).mean()
-        res.append((fit, test, l1b.mean() - l1a.mean(), np.percentile(b1, [2.5, 97.5]), l3b.mean() - l3a.mean(), np.percentile(b3, [2.5, 97.5]), top['勝'].mean(), topq['勝'].mean(), lm))
-        if show:
-            print(f'  {fit}で当てはめて{test}に当てる：1着 {l1b.mean() - l1a.mean():+.5f}（{np.percentile(b1, 2.5):+.5f}〜{np.percentile(b1, 97.5):+.5f}）'
-                  f'・3着内 {l3b.mean() - l3a.mean():+.5f}（{np.percentile(b3, 2.5):+.5f}〜{np.percentile(b3, 97.5):+.5f}）・1番手の1着率 {top["勝"].mean() * 100:.2f}→{topq["勝"].mean() * 100:.2f}% ｜ 数字だけ：市場に同じ直し {lm:+.5f}')
-    return res
-print('決めた値（20・50）'); R = evaluate(20, 50)
-ok1 = all(r[2] < 0 and r[3][1] < 0 for r in R); ok3 = all(r[4] < 0 and r[5][1] < 0 for r in R)
-print('判断：1着', '効く' if ok1 else '効かない', '／3着内', '効く' if ok3 else '効かない')
-for a1, a3 in ((10, 50), (100, 200)): print(f'数字だけ（{a1}・{a3}）'); evaluate(a1, a3)
-t1, t3 = theta(D[D['期'] == 2], 20, 50)
-g = D[D['期'] == 2].groupby('騎手').size()
-big = t1[g[g >= 300].index].sort_values()
-print('2024〜26 で当てはめた1着の掛ける値（300騎乗以上）：低い5人', {k: round(float(np.exp(v)), 3) for k, v in big.head(5).items()}, '／高い5人', {k: round(float(np.exp(v)), 3) for k, v in big.tail(5).items()})
-pd.DataFrame({'騎手': t1.index, 'θ1': t1.values, 'θ3': t3.reindex(t1.index).values, '騎乗': g.reindex(t1.index).fillna(0).astype(int).values}).to_csv('/home/claude/work/jk2_theta_2024_26.csv', index=False)
+rng = np.random.default_rng(1211)
+ST = '/home/claude/chiho-keiba/jra/data'
+num = lambda s: pd.to_numeric(s, errors='coerce')
+H = pd.concat([pd.read_csv(f, dtype=str, keep_default_na=False, usecols=['年月日', '場', 'R', '馬番', '騎手', '単勝オッズ', '人気', '着順'])
+               for f in sorted(glob.glob(f'{ST}/20*/*_horses.csv.gz'))], ignore_index=True)
+H = H[~H['騎手'].str.contains(',|円') & (H['騎手'].str.len() <= 10) & (H['騎手'] != '')].copy()
+for c in ('単勝オッズ', '人気'): H[c] = num(H[c])
+H = H[H['単勝オッズ'].notna()].drop_duplicates(['年月日', '場', 'R', '馬番']).copy()
+H['着'] = num(H['着順']); H['勝'] = (H['着'] == 1).astype(int); H['3着内'] = (H['着'] <= 3).astype(int)
+H['年'] = H['年月日'].str[:4].astype(int); H['n'] = H.groupby(['年月日', '場', 'R'])['馬番'].transform('size')
+OB = [0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 1e9]
+H['帯'] = pd.cut(H['単勝オッズ'], OB, right=False, labels=False); H['頭c'] = pd.cut(H['n'], [0, 10, 14, 16, 99], labels=False)
+
+
+def base(X):
+    X = X.copy()
+    for c, b in (('勝', 'bw'), ('3着内', 'b3')): X[b] = X.groupby(['帯', '頭c'])[c].transform('mean')
+    return X
+
+
+def ci(Q, y, b):
+    du, ix = np.unique(Q['年月日'].to_numpy(), return_inverse=True)
+    a = np.bincount(ix, Q[y].to_numpy(float), len(du)); bb = np.bincount(ix, Q[b].to_numpy(float), len(du))
+    W = rng.poisson(1.0, (2000, len(du))).astype(float); r = (W @ a) / (W @ bb)
+    return a.sum() / bb.sum(), np.nanpercentile(r, 2.5), np.nanpercentile(r, 97.5)
+
+
+res = {'来る': [], '来ない': []}; allT = []
+for T in (2023, 2024, 2025, 2026):
+    Wd = base(H[H['年'].isin([T - 2, T - 1])]); lab = {}
+    for j, Q in Wd.groupby('騎手'):
+        if len(Q) < 200: continue
+        r, lo, hi = ci(Q, '3着内', 'b3')
+        if r >= 1.10 and lo > 1: lab[j] = '来る'
+        elif r <= 0.90 and hi < 1: lab[j] = '来ない'
+    Te = base(H[H['年'] == T]); Te['印'] = Te['騎手'].map(lab).fillna(''); Te['T'] = T; allT.append(Te)
+    s = f'{T}年（印は {T - 2}〜{T - 1}年で。来る {sum(v == "来る" for v in lab.values())}人・来ない {sum(v == "来ない" for v in lab.values())}人）：'
+    for g in ('来る', '来ない', ''):
+        Q = Te[Te['印'] == g]; r3 = ci(Q, '3着内', 'b3'); r1 = ci(Q, '勝', 'bw')
+        if g: res[g].append(r3[0])
+        s += f"{g or '印なし'} {len(Q):,}回 3着内 ×{r3[0]:.3f}（{r3[1]:.3f}〜{r3[2]:.3f}）・1着 ×{r1[0]:.3f}／"
+    print(s)
+    print('   来る：' + '・'.join(sorted(j for j, v in lab.items() if v == '来る')))
+    print('   来ない：' + '・'.join(sorted(j for j, v in lab.items() if v == '来ない')))
+A = pd.concat(allT, ignore_index=True)
+for g, sg in (('来る', 1), ('来ない', -1)):
+    Q = A[A['印'] == g]; r3 = ci(Q, '3着内', 'b3'); r1 = ci(Q, '勝', 'bw')
+    years_ok = sum((x - 1) * sg > 0 for x in res[g])
+    passed = (r3[1] > 1 if sg > 0 else r3[2] < 1) and years_ok >= 3
+    print(f'4年合わせ {g}：{len(Q):,}回 3着内 ×{r3[0]:.3f}（{r3[1]:.3f}〜{r3[2]:.3f}）・1着 ×{r1[0]:.3f}（{r1[1]:.3f}〜{r1[2]:.3f}）・向きの合った年 {years_ok}/4 → {"出す" if passed else "出さない"}')
