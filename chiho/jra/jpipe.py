@@ -133,6 +133,12 @@ if WFIX:      # 枠の付け直し（検証計画 W1）：芝ダ×枠の群（�
         _v = TE[_col] * _m
         TE[_col] = _v / _v.groupby(grp).transform('sum') if _k == '1着' else (_v * np.minimum(3, TE['n']) / _v.groupby(grp).transform('sum')).clip(1e-4, 0.97)
         log('枠の付け直し（' + _k + '）', '値を掛けた馬', int((_m != 1.0).sum()), '／', len(TE))
+BFIX = (FIX.get('3着内の帯の直し') or {}) if SOFT else {}
+if BFIX and (BFIX.get('使う') or os.environ.get('JRA_KJ2') == '1'):      # 3着内の見込みの帯の直し（検証計画 KJ1・KJ2）：見込みの帯ごとの値を掛け、レースで足して min(3,頭数) に直す
+    _bd = np.array(BFIX['帯'], float); _bv = np.array(BFIX['値'], float); _old3 = TE['p3'].copy()
+    _q = pd.Series(TE['p3'].values * _bv[np.digitize(TE['p3'].values, _bd[1:-1])], index=TE.index)
+    TE['p3'] = (_q * np.minimum(3, TE['n']) / _q.groupby(grp).transform('sum')).clip(1e-4, 0.97)
+    log('3着内の帯の直し', '3着内の見込みの動き 平均', round(float((TE['p3'] - _old3).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p3'] - _old3).abs().max()) * 100, 1))
 QFIX = (FIX.get('偏りの直し') or {}) if SOFT else {}
 if QFIX:      # 見込みの偏りの直し（検証計画「的中率の研究その2」Q1）：齢・間隔・芝ダ変更・距離の変更・前走の着順・クラスの上がり下がり・走数の区分ごとの値を1着の見込みに掛ける。新馬は直さない
     import jk_q1
