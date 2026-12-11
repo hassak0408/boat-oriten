@@ -34,7 +34,7 @@ details.how { margin-top: 10px; background: var(--card); border: 1px solid var(-
 details.how summary { cursor: pointer; font-weight: 700; font-size: .9rem }
 details.how ul { margin: 8px 0 2px; padding-left: 1.2em; color: var(--muted); font-size: .85rem }
 details.how li + li { margin-top: 4px }
-nav.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; gap: 6px; padding-block: 10px; overflow-x: auto }
+nav.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; flex-wrap: wrap; gap: 6px; padding-block: 8px }
 nav.tabs button { font: inherit; font-weight: 700; font-size: .9rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap }
 nav.tabs button[aria-pressed="true"] { background: var(--turf); border-color: var(--turf); color: var(--card) }
 nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid var(--turf); outline-offset: 2px }
@@ -104,7 +104,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .mode button { font: inherit; font-size: .8rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 3px 10px; cursor: pointer }
 .mode button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card) }
 .tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px }
-.tag { font-size: .7rem; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap }
+.tag { font-size: .7rem; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); white-space: normal; overflow-wrap: anywhere; max-width: 100%; min-width: 0 }
 .tag.run { border-color: var(--turf); color: var(--turf) }
 .tag.flag { background: var(--flag-soft); border-color: var(--flag); color: var(--flag); font-weight: 700 }
 .tag.up { background: var(--turf-soft); border-color: var(--turf); color: var(--turf); font-weight: 700 }
