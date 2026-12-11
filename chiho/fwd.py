@@ -473,9 +473,10 @@ S7 = []
 for k, r in PK['地方'].items():
     if k[0] < '20261210' or k not in RES['地方']: continue
     res = RES['地方'][k]; fin = res['fin']; sw = snap_last('地方', k[0]).get((k[1], k[2]), {})
+    top = sorted(r['馬'], key=lambda h: (-h['指数'], -(h.get('p1') or h.get('一着', 0) / 100)))[0]['馬番'] if k[0] >= '20261212' else None      # 12/12 から指数1位には★を出さない（ST1）
     for h in r['馬']:
         b = h['馬番']
-        if 'かなり来やすい' in (h.get('型') or '') and b in sw and 4 <= sw[b][1] <= 6 and fin.get(b) == fin.get(b):
+        if 'かなり来やすい' in (h.get('型') or '') and b in sw and 4 <= sw[b][1] <= 6 and fin.get(b) == fin.get(b) and b != top:
             S7.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
 lines.append('【地方】SN7：★（かなり来やすい型×窓口で4〜6番人気）の単勝（12/10〜。300回で78%を下回ったらやめる線）')
 lines.append(f"  {len(S7)}回・1着 {sum(1 for _, y in S7 if y > 0)}・払戻 {sum(y for _, y in S7):,.0f}円・回収 {pct(sum(y for _, y in S7) / 100, len(S7))}" if S7 else '  まだ無い')

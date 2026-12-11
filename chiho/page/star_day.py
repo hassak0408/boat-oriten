@@ -22,9 +22,10 @@ for r in json.load(open(pk, encoding='utf-8'))['レース']:
     if not len(q): continue
     q = q[q['発走まで分'] == q['発走まで分'].min()].drop_duplicates('番号1'); rk = dict(zip(q['番号1'].astype(int), q['オッズ'].rank(method='min').astype(int))); od = dict(zip(q['番号1'].astype(int), q['オッズ']))
     T = H[(H['競馬場'] == r['場']) & (H['レース番号'] == str(R))]; fin = dict(zip(num(T['馬番']).fillna(0).astype(int), num(T['着順'])))
+    top = sorted(r['馬'], key=lambda h: (-h['指数'], -(h.get('p1') or h.get('一着', 0) / 100)))[0]['馬番'] if D >= '20261212' else None      # 12/12 から指数1位には★を出さない（検証計画 ST1）
     for h in r['馬']:
         n = int(h['馬番'])
-        if 'かなり来やすい' in (h.get('型') or '') and 4 <= rk.get(n, 0) <= 6:
+        if 'かなり来やすい' in (h.get('型') or '') and 4 <= rk.get(n, 0) <= 6 and h['馬番'] != top:
             f_ = fin.get(n); pay = TAN.get((r['場'], R, n), od[n] * 100 if f_ == 1 else 0.0) if f_ == f_ and f_ is not None else None
             rows.append((r['場'], R, n, h['馬名'], rk[n], od[n], f_, pay))
 if not rows: print('★：対象の馬はいなかった'); sys.exit()
