@@ -61,10 +61,12 @@ def jra_results():
     if not hs: return out
     H = pd.concat(hs, ignore_index=True); H = H[H['年月日'] >= '20261101']; R = pd.concat(rs, ignore_index=True); R = R[R['年月日'] >= '20261101']
     for k, g in H.groupby(['年月日', '場', 'R']):
-        out[(k[0], k[1], int(k[2]))] = dict(fin=dict(zip(num(g['馬番']), num(g['着順']))), pop=dict(zip(num(g['馬番']), num(g['人気']))), odds=dict(zip(num(g['馬番']), num(g['単勝オッズ']))), W={})
+        out[(k[0], k[1], int(k[2]))] = dict(fin=dict(zip(num(g['馬番']), num(g['着順']))), pop=dict(zip(num(g['馬番']), num(g['人気']))), odds=dict(zip(num(g['馬番']), num(g['単勝オッズ']))), W={},
+                                            jk=dict(zip(num(g['馬番']), g['騎手'].astype(str).str.strip())))
     for _, r in R.iterrows():
         k = (r['年月日'], r['場'], int(r['R'])); p = json.loads(r['払戻']) if r.get('払戻') else {}; w = p.get('ワイド')
         if k in out:   # レースの組（SN2）：重賞・オープン・条件戦・新馬と未勝利・障害
+            out[k]['sd'] = r.get('芝ダ', ''); out[k]['new'] = r.get('条件', '') == '新馬'
             g_, c_ = r.get('格', ''), r.get('条件', '')
             out[k]['cls'] = '障害' if r.get('芝ダ', '') == '障害' else '重賞' if g_ in ('GI', 'GII', 'GIII') else 'オープン' if c_ == 'オープン' else '条件戦' if c_ in ('1勝', '2勝', '3勝') else '新馬・未勝利'
         if k not in out or not w or len(w) != 3: continue
@@ -160,6 +162,38 @@ def _sn(L_, lab):
     D_ = pd.DataFrame(L_, columns=['日', '単', 'ワ', '複'])
     return f"  {lab}：{len(D_)}レース・単勝 的中 {(D_['単'] > 0).mean() * 100:.1f}%・回収 {D_['単'].sum() / len(D_):.1f}%／数字だけ：ワイド ★−1・2番人気の2点 {D_['ワ'].sum() / (2 * len(D_)):.1f}%・複勝 {D_['複'].sum() / len(D_):.1f}%"
 lines += ['【中央】SN2：重賞・オープンの★（来やすい型×4〜9番人気、1レース1頭）の単勝（12/12〜2027年末。途中では判断しない）', _sn(S2w, '窓口で見える人気で4〜9番人気'), _sn(S2a, '数字だけ：確定の人気で4〜9番人気'), '']
+
+# JK1 の騎手の印（12/12〜。数だけ。判断はしない）：決めごとごとに、実際の数と、同じ単勝オッズの帯×頭数の平均どおりの数（前の年の1月からの中央の全部の馬で出した平均）
+JK1_FROM = '20261212'
+def _jk_base():
+    y = dt.date.today().year; hs = [rd(f) for yy in (y - 1, y) for f in glob.glob(f'{store}/jra/data/{yy}/*_horses.csv.gz')]
+    if not hs: return None
+    B = pd.concat(hs, ignore_index=True); B['o'] = num(B['単勝オッズ']); B = B[B['o'].notna()].copy(); B['f'] = num(B['着順'])
+    B['n'] = B.groupby(['年月日', '場', 'R'])['馬番'].transform('size')
+    B['帯'] = pd.cut(B['o'], [0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 1e9], right=False, labels=False); B['頭'] = pd.cut(B['n'], [0, 10, 14, 16, 99], labels=False)
+    B['w'] = (B['f'] == 1).astype(int); B['t'] = (B['f'] <= 3).astype(int)
+    return B.groupby(['帯', '頭'])[['w', 't']].mean()
+JKR = [('幸の1番人気（3着内↓）', lambda j, sd, nw, p: j == '幸英明' and p == 1, 't'), ('岩田望来の1〜3番人気（3着内↑）', lambda j, sd, nw, p: j == '岩田望来' and p <= 3, 't'),
+       ('西村淳也の京都の芝（3着内↑）', None, 't'), ('三浦の芝の1〜3番人気（1着↓）', lambda j, sd, nw, p: j == '三浦皇成' and sd == '芝' and p <= 3, 'w'),
+       ('三浦のダートの1〜3番人気（3着内↑）', lambda j, sd, nw, p: j == '三浦皇成' and sd == 'ダート' and p <= 3, 't'), ('松山の新馬以外の1番人気（3着内↓）', lambda j, sd, nw, p: j == '松山弘平' and not nw and p == 1, 't'),
+       ('北村友一の新馬（1着↑）', lambda j, sd, nw, p: j == '北村友一' and nw, 'w')]
+_JB = _jk_base(); JKC = {nm: [0, 0, 0.0] for nm, _, _ in JKR}
+if _JB is not None:
+    _bands = [0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 7.0, 10.0, 15.0, 20.0, 30.0, 50.0, 100.0, 1e9]
+    for k, res in RES['中央'].items():
+        if k[0] < JK1_FROM or 'jk' not in res: continue
+        nrun = sum(1 for v in res['odds'].values() if v == v); hb = 0 if nrun <= 10 else 1 if nrun <= 14 else 2 if nrun <= 16 else 3
+        for b, j in res['jk'].items():
+            o, p, f = res['odds'].get(b), res['pop'].get(b), res['fin'].get(b)
+            if not (o == o and p == p) or o is None: continue
+            ob = max(i for i, x in enumerate(_bands[:-1]) if o >= x)
+            for nm, fn, met in JKR:
+                hit = (j == '西村淳也' and k[1] == '京都' and res.get('sd') == '芝') if fn is None else fn(j, res.get('sd', ''), res.get('new', False), p)
+                if not hit: continue
+                e = _JB.loc[(ob, hb), met] if (ob, hb) in _JB.index else np.nan
+                c = JKC[nm]; c[0] += 1; c[1] += int((f == 1) if met == 'w' else (f == f and f <= 3)); c[2] += float(e) if e == e else 0.0
+lines += ['【中央】JK1 の騎手の印（12/12〜。これまで合っていた形が、これからも続くか。数だけ・判断はしない）'] + [
+    f"  {nm}：{c[0]}回・{'1着' if met == 'w' else '3着内'} {c[1]}（同じオッズの馬の平均どおりなら {c[2]:.1f}" + (f"、×{c[1] / c[2]:.2f}）" if c[2] > 0 else '）') for (nm, _, met), c in ((x, JKC[x[0]]) for x in JKR)] + ['']
 lines += ['【中央】連対の見込み（R1中央c。11/14〜。40〜70%の帯が500頭ずつたまったら判断）'] + [f'  {b * 10}〜{b * 10 + 10}%：{v[0]}頭・直した見込み {v[1] / v[0] * 100:.1f}%・実際 {v[2] / v[0] * 100:.1f}%（直す前の見込み {v[3] / v[0] * 100:.1f}%）' for b, v in sorted(bands.items())] + ['']
 # 6) ZN1・ZN2
 ZN = {'市場よりかなり来やすい型': [0, 0, 0.0], '市場より来やすい型': [0, 0, 0.0], '市場より来にくい型': [0, 0, 0.0], '印なし': [0, 0, 0.0]}; ZN2 = [0, 0, 0.0]; ZN2w = [0, 0, 0.0]; znr = set()

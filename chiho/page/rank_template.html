@@ -109,6 +109,8 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .tag.flag { background: var(--flag-soft); border-color: var(--flag); color: var(--flag); font-weight: 700 }
 .tag.up { background: var(--turf-soft); border-color: var(--turf); color: var(--turf); font-weight: 700 }
 .tag.down { border-style: dashed }
+.hr .hn .jn { font-size: .72rem; color: var(--muted); margin: 0 2px }
+.tag.jk { white-space: normal }
 .pairs { padding: 8px 12px 10px; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px }
 .pairs b { font-family: var(--f-num); color: var(--ink); font-weight: 600 }
 .empty { color: var(--muted); padding: 20px 4px }
@@ -151,6 +153,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
       <ul>
         <li><b>AIと人気が大きく離れた時は、人気の方が当たります</b>：これまでの中央（2021〜26年、2つの期間で同じ）では、AIが人気（オッズ）の1.5倍以上に見た馬は、実際にはAIの見込みの半分くらい（0.41〜0.52倍）しか勝っておらず、ほぼ人気どおり（0.90〜1.06倍）でした。逆にAIが人気の3分の2以下に見た馬は、AIの見込みの2倍くらい（1.86〜2.18倍）勝っていて、これも人気どおりでした。キャリアが浅い馬や2歳戦では、このずれがもっと大きくなります。AIと人気を合わせても、1着の当たり方は人気だけとほとんど変わりません。AIの数字は、オッズが出る前の「力の順」の参考にして、人気と大きく離れた所はオッズの方を信じてください。</li>
         <li><b>11/14から新しいAIです。</b>材料に血統（父・母の父・兄弟の成績）と、レースの中での相手との差を足し、3着内には「着差を学ぶモデル」も足しました。2021〜26年の確かめで、1着・3着内とも両方の期間で当たり方が良くなっています（それでも人気のほうがよく当たります）。あわせて、オッズとくらべた「市場より来やすい型／来にくい型」の印を付けました（下の説明）。</li>
+        <li><b>騎手の欄（12/12から）</b>：馬名の横に騎手の名前を出しています。<span class="tag jk up">岩田望来：1〜3番人気なら3着内が多め</span> のような印は、はっさくさんの騎手選びの決めごとのうち、2021〜26年のレースで同じ単勝オッズの馬とくらべて、2021〜23年・2024〜26年の両方で合ったものです（幸の1番人気、岩田望来の1〜3番人気（阪神・京都・中京でも）、西村淳也の京都の芝、三浦の芝とダートの1〜3番人気、松山の新馬戦以外の1番人気、北村友一の新馬）。人気の条件は朝には分からないので、窓口で確かめてください。どれも、それだけで単勝・複勝の戻りが両方の期間で100%を超えたものはありません。これまで合っていた形で、これからも続くかは数えて確かめています。騎手の全体の上手さ（オッズとくらべて来るか来ないか）は、前の2年で付けた印が次の年にはほとんど続かなかったので出していません（騎手の成績そのものは、AIの数字にもう入っています）。</li>
         <li><b>12/12から3着内の数字を少し直しました。</b>2021〜26年で確かめると、3着内の見込みは70%以上の馬で約3ポイント、10%未満の馬で少し高めに出ていたので、見込みの帯ごとに直しています（1着・連対・ワイドの数字と、並びはほとんど変わりません）。</li>
         <li><b>11/21から材料を足しました。</b>「どんな相手に勝ったか・負けたか」から作る強さの点数と、「前走でいっしょに走った馬が、そのあとどうだったか」です。2021〜26年の確かめで、1着・3着内とも両方の期間で当たり方が良くなりました（1番手の1着率 30.6%・29.2%→30.8%・29.7%。1番人気は33〜34%）。</li>
         <li><b>騎手の話</b>（2021〜26年の確かめ）：三浦皇成騎手の芝は、3着内は人気どおりでも、1着は人気の8割ほどです（1着に置くより2〜3着に置く向き）。北村友一騎手の新馬戦は、1着が人気の1.6倍ほどでした（6年で242騎乗と少ないので目安）。SNSで言われる騎手の得意・不得意を51個確かめて、人気より当たっていたのは、この2つと西村淳也騎手の京都の芝（3着内が人気の1.2倍ほど、ぎりぎり）だけでした。</li>
@@ -267,13 +270,14 @@ function raceCard(r, state) {
     if (h['展開型']) tags.push(`<span class="tag ${h['展開型'].includes('粘った') ? 'pg' : 'pl'}">${esc(h['展開型'])}</span>`);
     if (h['出遅れくせ']) tags.push('<span class="tag pl">出遅れが続いている</span>');
     if (k === F.ace) tags.unshift('<span class="tag ace">抜けて強い</span>');
+    (h['騎手印'] || []).forEach(m => tags.push(`<span class="tag jk ${m['向き']}">${esc(m['文'])}</span>`));      // 騎手選びの決めごと（検証計画 JK1）
     const cls = (h['順位'] <= 3 ? 'top3' : (h['三着内'] < 10 ? 'low' : '')) + (k === F.ace ? ' ace' : '');
     const ix = idxOf(h, n);
     const pct = v => v == null ? '—' : v + '%';
     const [v1, v2, v3] = mode === 'share' ? [sh1[k], sh2[k], sh3[k]] : [h['一着'], h['連対'] ?? null, h['三着内']];
     const cut = F.cuts.has(k) ? `<div class="cutline" role="separator">ここで差（3着内の来る見込み −${F.cuts.get(k)}）</div>` : '';
     return cut + `<div class="hr ${cls}"><span class="rk">${h['順位']}</span><span class="um">${h['馬番']}</span>` +
-      `<div class="hn"><span class="n">${esc(h['馬名'])}</span>${tags.join('')}</div>` +
+      `<div class="hn"><span class="n">${esc(h['馬名'])}</span>${h['騎手'] ? `<span class="jn">${esc(h['騎手'])}</span>` : ''}${tags.join('')}</div>` +
       `<div class="st"><div class="bar"><i><b style="width:${ix}%"></b></i><span>${ix}</span></div>` +
       `<span class="tv">${tv}</span><span class="p1">${pct(v1)}</span><span class="p1">${pct(v2)}</span><span class="p1">${pct(v3)}</span></div></div>`;
   }).join('');
