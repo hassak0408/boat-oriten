@@ -207,7 +207,10 @@ function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：い�
   const suOf = r => (STRONG3_FROM && r['日付'] >= STRONG3_FROM) ? 3 : STRONG_UNITS;   // その日の通知の勝負レースの点数
   const SU_TXT = STRONG3_FROM ? `${STRONG_UNITS}点（${STRONG3_FROM}から3点・値段の見張りで2点か1点に下げる日あり）` : `${STRONG_UNITS}点`;
   const pOf = r => Number(r['的中見込み']);
-  const strong = r => r['強さ'] >= STRONG || (pOf(r) >= SWEET[0] && pOf(r) < SWEET[1]);
+  // 版16（乱数9本、Q12_SEED9_FROM の日から）：9本はお得度のばらつきが小さいので、勝負の線①を STRONG9 にした（2019〜22年で勝負レースの数が3本の機械と同じになる線、seed_units2.py）
+  const SEED9_FROM = process.env.Q12_SEED9_FROM || '', STRONG9 = 1.075;
+  const strongLine = r => (SEED9_FROM && r['日付'] >= SEED9_FROM) ? STRONG9 : STRONG;
+  const strong = r => r['強さ'] >= strongLine(r) || (pOf(r) >= SWEET[0] && pOf(r) < SWEET[1]);
   const summer = r => SUMMER_ONE && ['07', '08', '09'].includes(String(r['日付']).slice(5, 7));   // 7〜9月は勝負レースも1点（5年とも7〜9月の勝負レースは100%未満。前の年までで決める確かめで損益が増えた、2026-10-23 夜）
   // 級のきまり（版13）：1・2号艇の級（1＝A1・2＝A2・3＝B1・4＝B2）。kbOf＝2艇ともB級で勝負でない（2点目を足す形）、kaOf＝1号艇B級・2号艇A級で勝負でない（買わない形）
   const kyuOf = r => (KYU || new Map()).get(r['日付'] + '|' + r['場'] + '|' + r['R']);
@@ -315,7 +318,7 @@ function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：い�
       const both = a.filter(r => Ufin.has(r['日付'] + '|' + r['場'] + '|' + r['R'])).length, ua = sumU(a), ub = sumU(b);
       return [`気象のずれの見張り（${PF}から、公式の preview の記録があるレース）：公式の preview（締切16分前ごろの気象＝版12の通知と同じ）で選ぶと ${a.length}レース・${ua.n}点・的中${sum(a).hit}・回収${ua.n ? (ua.ret / ua.n * 100).toFixed(1) + '%' : '-'}、確定の preview（確かめと同じ）で選ぶと ${b.length}レース・${ub.n}点・的中${sum(b).hit}・回収${ub.n ? (ub.ret / ub.n * 100).toFixed(1) + '%' : '-'}（同じレース ${both}）。確かめにずれを足すと回収は2ポイントほど下がる見込み（第16章「版12」）`]; })() : []),
     ...(CADO_FROM && PV ? [`版12（${CADO_FROM}から）は、通知と同じく公式の直前情報の preview（展示を見つけたとき・締切16分前ごろの気象）で印を出して数えている（その記録が無いレースは v1 の確定した preview）。${CADO_FROM}からの買った分のうち公式の preview で選んだもの ${S.filter(r => r['日付'] >= CADO_FROM && r['公式']).length}レース`] : []),
-    `勝負レース（お得度${STRONG.toFixed(2)}以上・または来る確率${Math.round(SWEET[0] * 100)}〜${Math.round(SWEET[1] * 100)}%、${SU_TXT}で買う・7〜9月は1点）：10月1日からの全部で ${ts.n}点・的中${ts.hit}・回収${roi(ts)}（確かめでは1日1.3R・回収118%前後。外れが続くこともある）。` +
+    `勝負レース（お得度${STRONG.toFixed(2)}以上${SEED9_FROM ? `（${SEED9_FROM}から乱数9本の版16で${STRONG9.toFixed(3)}以上）` : ''}・または来る確率${Math.round(SWEET[0] * 100)}〜${Math.round(SWEET[1] * 100)}%、${SU_TXT}で買う・7〜9月は1点）：10月1日からの全部で ${ts.n}点・的中${ts.hit}・回収${roi(ts)}（確かめでは1日1.3R・回収118%前後。外れが続くこともある）。` +
       `勝負レースを${SU_TXT}にした損益は、` + (t.n ? `${FROM}からで ${yen(tu.ret - tu.n)}（全部1点なら ${yen(t.ret - t.n)}）・` : '') + `10月1日からの全部で ${yen(tsu.ret - tsu.n)}（全部1点なら ${yen(sum(S).ret - S.length)}）`, gTxt,
     ...(ONLY_FROM ? [`勝負レースだけ（通知の ONLY_STRONG、${ONLY_FROM}から）：この日からの買った分は勝負レースだけ。知らせなかった勝負でないレースは ${SG.filter(r => r['日付'] >= ONLY_FROM && !strong(r)).length}レース・回収${roi(sum(SG.filter(r => r['日付'] >= ONLY_FROM && !strong(r))))}`] : []), ...(lineTxt ? [lineTxt] : []), ...(edgeTxt ? [edgeTxt] : []), '',
     `| 月 | 点 | 的中 | 回収 | 損益（1点100円） | 勝負レース | 勝負レースを${SU_TXT}（7〜9月は1点）にした損益 |`, '| --- | --- | --- | --- | --- | --- | --- |'];
@@ -383,6 +386,9 @@ function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：い�
   try {
     const rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
     const MA = rd('model_2026A.json'), MB = rd('model_2026A_c10.json'), MC = rd('model_2026A_c6.json'), PMh = rd('model_2026A_hit.json');
+    // 版16（乱数9本）：はっさくさんが貼った日（q12.yml の Q12_SEED9_FROM）から、通知と同じ9本の機械（model_2026A9*.json）で印を出す。来る確率のモデルは同じ
+    const S9 = process.env.Q12_SEED9_FROM || ''; let N9 = null;
+    const nine = () => N9 || (N9 = [rd('model_2026A9.json'), rd('model_2026A9_c10.json'), rd('model_2026A9_c6.json')]);
     const c12 = CFG.find(c => c.key === '12');
     const PH = ['日付', '場', '場名', 'R', '締切', '配当', '配当比', '安定', '安定比', '的中', '的中比', '来る確率', '結果', '戻り'];
     const done = new Set(readAll('record_pv').map(r => r['日付']));
@@ -396,7 +402,8 @@ function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：い�
         let o; try { o = JSON.parse(line); } catch (e) { continue; }
         const r = ((S[String(o.v)] || {}).races || {})[String(o.rno)]; if (!r) continue;
         const ro = Object.assign({}, r, { preview: o.preview });
-        const a = Q12.score(MA, ro, null), b = Q12.score(MB, ro, PMh), c = Q12.score(MC, ro, null); if (!a || !b || !c) continue;
+        const [ma, mb, mc] = (S9 && d >= S9) ? nine() : [MA, MB, MC];
+        const a = Q12.score(ma, ro, null), b = Q12.score(mb, ro, PMh), c = Q12.score(mc, ro, null); if (!a || !b || !c) continue;
         const oc = outcome(r, c12) || ['中止', 0];
         rows.push([d, r.stadium_number, VN[r.stadium_number] || '', r.race_number, String(r.closed_at || '').slice(11, 16), mk(a), a.ratio[1].toFixed(4), mk(b), b.ratio[1].toFixed(4), mk(c), c.ratio[1].toFixed(4), b.hitp.toFixed(4), oc[0], oc[1]].join(','));
       }
