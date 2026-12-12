@@ -165,7 +165,7 @@ function section(c, M, rows, PM) {
   out.push('');
   return out;
 }
-function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：いまの買い方（全部＝安定型B＋配当型A＋的中型C）の通算・月ごと・直近7日のレース。R＝{A,B,C}：各モデルの行。CADO＝4号艇のきまりの判定、PV＝公式の preview での印、KYU＝1・2号艇の級（どれも 日付|場|R → 行）
+function topU(R, end, CADO, PV, KYU, CAND) {   // summary.md のいちばん上：いまの買い方（全部＝安定型B＋配当型A＋的中型C）の通算・月ごと・直近7日のレース。R＝{A,B,C}：各モデルの行。CADO＝4号艇のきまりの判定、PV＝公式の preview での印、KYU＝1・2号艇の級（どれも 日付|場|R → 行）
   // 版12を貼った日（はっさくさんに聞いて入れる）。この日から ①4号艇がカド得意の分を買った分から外す ②印を、通知と同じ公式の preview（展示を見つけたとき）で出したものに替える（その記録が無いレースは v1 の確定した preview のまま）
   const CADO_FROM = process.env.Q12_CADO_FROM || '';
   // 版13を貼った日（はっさくさんに聞いて入れる）。この日から級のきまり（①1・2号艇ともB級は勝負でなくても2点（7〜9月は1点）②1号艇B級・2号艇A級は勝負レースだけ買う）で数える
@@ -313,6 +313,12 @@ function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：い�
       (KYU_FROM ? `。${KYU_FROM}から${KYU_TO ? addDays(KYU_TO, -1) + 'まで' : ''}、買った分はこのきまりで数えている${KYU_TO ? `（${KYU_TO}からは版14で使わない。見ていない2019年と10月の実際で効かなかったため）` : ''}` : '。版13を貼るまでは、買った分は今まで通り（このきまりは数えるだけ）')] : []),
     ...(R.W1 ? (() => { const X = R.W1.filter(r => ok(r) && r['印'] === '★★'), t1 = sum(X), last = X.filter(r => r['日付'] >= addDays(end, -6));
       return [`単勝1（記録だけ。1号艇の単勝を1点100円、★★・締切10:00〜20:50。2026-10-30 に見つけた）：10月1日から ${t1.n}点・的中${t1.hit}・回収${roi(t1)}・${yen(t1.ret - t1.n)}（直近7日 ${last.length}点・的中${sum(last).hit}）。確かめでは112%前後（1日2.5点・的中54%）。黒石では単勝を売っていないので買わない（1号艇の値付けの見張りとして記録だけ）`]; })() : []),
+    ...(CAND ? (() => { const S9F = process.env.Q12_SEED9_FROM || '', C0 = '2026-11-01', key = r => r['日付'] + '|' + r['場'] + '|' + r['R'];
+      const cnt = (a, b) => { const X = S.filter(r => r['日付'] >= a && r['日付'] <= b), days = new Set([...CAND.values()].filter(c => c['日付'] >= a && c['日付'] <= b).map(c => c['日付']));
+        const Y = X.filter(r => days.has(r['日付'])), h = Y.filter(r => CAND.has(key(r))).length; return [h, Y.length]; };
+      const pc = ([h, n]) => n ? `${h}/${n}（${(h / n * 100).toFixed(0)}%）` : 'まだ無い';
+      return [`今日の候補（朝9時すぎの上位15）に入っていた買った★★の通知：` + (S9F ? `版16（${S9F}から、9本の★★を答えにした候補）${pc(cnt(S9F, end))}・その前（${C0}〜${addDays(S9F, -1)}）${pc(cnt(C0, addDays(S9F, -1)))}` : `${C0}から ${pc(cnt(C0, end))}`) +
+        `。確かめ（2025〜26年）では、3本のときの候補で約72%、版16の候補で約76%が入る見込み`]; })() : []),
     omTxt,
     ...(PV ? (() => { const PF = '2026-10-25', a = [...Upv.values()].filter(r => r['日付'] >= PF && PV.has(r['日付'] + '|' + r['場'] + '|' + r['R'])), b = [...Ufin.values()].filter(r => r['日付'] >= PF && PV.has(r['日付'] + '|' + r['場'] + '|' + r['R']));
       const both = a.filter(r => Ufin.has(r['日付'] + '|' + r['場'] + '|' + r['R'])).length, ua = sumU(a), ub = sumU(b);
@@ -462,7 +468,37 @@ function topU(R, end, CADO, PV, KYU) {   // summary.md のいちばん上：い�
     }
     KYU = new Map(readAll('kyu').map(r => [r['日付'] + '|' + r['場'] + '|' + r['R'], r]));
   } catch (e) { console.log('級のきまり：' + e); }
-  if (ROWS.B) parts.splice(4, 0, ...topU(ROWS, end, CADO, PV, KYU));
+  // 今日の候補（2026-12-12、はっさくさんの「朝の候補の確率が高い方が嬉しい」→ 版16）：毎日、その日の締切10:00〜20:50の全レースを、通知と同じ今日の候補のモデルで
+  // 並べた上位15を q12/cand_年.csv に足す（2026-11-01から。Q12_SEED9_FROM の日からは9本の★★を答えにしたモデル）。summary で、買った★★がいくつ入っていたかを数える
+  let CAND = null;
+  try {
+    const rd = f => JSON.parse(fs.readFileSync(path.join(DIR, f), 'utf8'));
+    const S9 = process.env.Q12_SEED9_FROM || ''; let CM3 = null, CM9 = null;
+    const CH = ['日付', '場', 'R', '締切', '順位', '確率', 'モデル'];
+    const done = new Set(readAll('cand').map(r => r['日付']));
+    for (let d = '2026-11-01'; d <= end; d = addDays(d, 1)) {
+      if (done.has(d)) continue;
+      const had = dayCache[d] !== undefined;   // はじめての日は11月からまとめて読むので、使ったら手放す（ほかの段がもう読んだ日はそのまま）
+      const J = await loadDay(d); if (!had) delete dayCache[d]; if (!J) continue;
+      const nine = !!(S9 && d >= S9), CM = nine ? (CM9 || (CM9 = rd('model_2026_cand9.json'))) : (CM3 || (CM3 = rd('model_2026_cand.json')));
+      const L = [];
+      for (const S of Object.values((J.programs || {}).stadiums || {})) for (const r of Object.values(S.races || {})) {
+        const t = String(r.closed_at || '').slice(11, 16); if (!(t >= '10:00' && t <= '20:50')) continue;
+        const ro = Object.assign({}, r); delete ro.preview;   // 朝（展示の前）の形。通知の朝の候補と同じ
+        const p = Q12.hitProb(CM, Q12.features(ro).F); if (!(p >= 0)) continue;
+        L.push([r.stadium_number, r.race_number, t, p]);
+      }
+      if (!L.length) continue;
+      L.sort((x, z) => z[3] - x[3]);
+      const rows = L.slice(0, 15).map((x, i) => [d, x[0], x[1], x[2], i + 1, x[3].toFixed(4), nine ? 'cand9' : 'cand'].join(','));
+      const f = path.join(DIR, `cand_${d.slice(0, 4)}.csv`);
+      if (!fs.existsSync(f)) fs.writeFileSync(f, CH.join(',') + '\n');
+      fs.appendFileSync(f, rows.map(x => x + '\n').join(''));
+      console.log('今日の候補', d, CM.name);
+    }
+    CAND = new Map(readAll('cand').map(r => [r['日付'] + '|' + r['場'] + '|' + r['R'], r]));
+  } catch (e) { console.log('今日の候補：' + e); }
+  if (ROWS.B) parts.splice(4, 0, ...topU(ROWS, end, CADO, PV, KYU, CAND));
   parts.push(`最終更新：${new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')}（日本時間）`);
   fs.writeFileSync(path.join(DIR, 'summary.md'), parts.join('\n') + '\n');
 })().catch(e => { console.error(e); process.exit(1); });
