@@ -98,6 +98,10 @@ H['上げ3'] = g['上げ'].transform(lambda s: s.shift(1).rolling(3, min_periods
 H['終角率3'] = g['終角率'].transform(lambda s: s.shift(1).rolling(3, min_periods=1).mean())      # 一覧の脚質（差し・追込）の表示だけに使う（モデルの材料ではない）
 H['逃げ型'] = (H['先頭率5'] >= 0.4).astype(int)
 H['他の逃げ型'] = H.groupby(KEY)['逃げ型'].transform('sum') - H['逃げ型']
+# 出遅れ癖（検証計画 SG1）：ふだん（その前の5走の真ん中）前半分にいる馬が、最初のコーナーで後ろ4分の1にいた回数を、その日より前の5走で数える。2回以上で「出遅れ癖」（ページの印だけ。AIの材料ではない）
+_r0 = (pd.to_numeric(H['初角'], errors='coerce') - 1) / (H['n'] - 1).clip(lower=1)
+_md = _r0.groupby(H['馬']).transform(lambda s: s.shift(1).rolling(5, min_periods=2).median())
+H['出遅れ5'] = ((_r0 >= 0.75) & (_md <= 0.5)).astype(float).groupby(H['馬']).transform(lambda s: s.shift(1).rolling(5, min_periods=1).sum())
 H['先頭率5順'] = H.groupby(KEY)['先頭率5'].rank(ascending=False, method='min')
 H['過去3角順'] = H.groupby(KEY)['過去3角'].rank(method='min')
 mx = H.groupby(KEY)['先頭率5'].transform(lambda s: s.nlargest(2).iloc[-1] if s.notna().sum() >= 2 else np.nan)
@@ -351,7 +355,7 @@ for (place, ymd, rno), g in sorted(TE.groupby(KEY), key=lambda kv: (order.get(kv
     # タイムの指数（過去3走の平均と最高。その場・距離・馬場の勝ち馬の基準より1000mあたり何秒速いか）。ページで見やすい数に直す
     _tv = lambda r, c: None if c not in r or pd.isna(r[c]) else round(float(r[c]), 2)
     hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 型=r['型'], **({'理由': r['理由']} if r['型'] and isinstance(r.get('理由'), str) and r.get('理由') else {}), 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 連対=round(float(r['p2']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'], 向き=r['向き'],
-               逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
+               逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), **({'出遅れ癖': True} if r.get('出遅れ5', 0) >= 2 else {}), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
     tp = top_pairs(g)
     wp = jk_wide.top_wide(g['馬番'].astype(int).values, g['p1'].values, WCAL) if WCAL else []      # ワイドの組の見込み（検証計画 WD3）
     out['レース'].append(dict(場=place, R=int(rno), 発走=post, 距離=info.get('距離', ''), 頭数=len(g), 馬=hs,
