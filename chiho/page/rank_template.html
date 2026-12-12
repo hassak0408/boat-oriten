@@ -119,6 +119,9 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .hr.ace .hn .n { color: var(--ace) }
 .tag.ace { background: var(--ace); border-color: var(--ace); color: var(--card); font-weight: 700 }
 .rh .acelabel { font-size: .76rem; font-weight: 700; color: var(--card); background: var(--ace); border-radius: 6px; padding: 1px 7px }
+.rh .rough { font-size: .76rem; font-weight: 700; border-radius: 6px; padding: 0 6px; border: 1px solid currentColor }
+.rh .rough.hi { color: var(--flag) }
+.rh .rough.lo { color: var(--turf) }
 .cutline { display: flex; align-items: center; gap: 8px; padding: 1px 12px 2px; border-top: 3px solid var(--cut); font-size: .7rem; font-weight: 700; color: var(--ink); letter-spacing: .04em }
 .cutline + .hr { border-top: 0 }
 .rec { margin: 8px 12px 2px; padding: 7px 10px; border: 1.5px solid var(--turf); border-radius: 8px; background: var(--turf-soft); font-size: .88rem; display: flex; flex-wrap: wrap; gap: 2px 14px; align-items: baseline }
@@ -154,6 +157,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
         <li><b>AIと人気が大きく離れた時は、人気の方が当たります</b>：これまでの中央（2021〜26年、2つの期間で同じ）では、AIが人気（オッズ）の1.5倍以上に見た馬は、実際にはAIの見込みの半分くらい（0.41〜0.52倍）しか勝っておらず、ほぼ人気どおり（0.90〜1.06倍）でした。逆にAIが人気の3分の2以下に見た馬は、AIの見込みの2倍くらい（1.86〜2.18倍）勝っていて、これも人気どおりでした。キャリアが浅い馬や2歳戦では、このずれがもっと大きくなります。AIと人気を合わせても、1着の当たり方は人気だけとほとんど変わりません。AIの数字は、オッズが出る前の「力の順」の参考にして、人気と大きく離れた所はオッズの方を信じてください。</li>
         <li><b>11/14から新しいAIです。</b>材料に血統（父・母の父・兄弟の成績）と、レースの中での相手との差を足し、3着内には「着差を学ぶモデル」も足しました。2021〜26年の確かめで、1着・3着内とも両方の期間で当たり方が良くなっています（それでも人気のほうがよく当たります）。あわせて、オッズとくらべた「市場より来やすい型／来にくい型」の印を付けました（下の説明）。</li>
         <li><b>騎手の欄（12/12から）</b>：馬名の横に騎手の名前を出しています。<span class="tag jk up">岩田望来：1〜3番人気なら3着内が多め</span> のような印は、はっさくさんの騎手選びの決めごとのうち、2021〜26年のレースで同じ単勝オッズの馬とくらべて、2021〜23年・2024〜26年の両方で合ったものです（幸の1番人気、岩田望来の1〜3番人気（阪神・京都・中京でも）、西村淳也の京都の芝、三浦の芝とダートの1〜3番人気、松山の新馬戦以外の1番人気、北村友一の新馬）。人気の条件は朝には分からないので、窓口で確かめてください。どれも、それだけで単勝・複勝の戻りが両方の期間で100%を超えたものはありません。これまで合っていた形で、これからも続くかは数えて確かめています。騎手の全体の上手さ（オッズとくらべて来るか来ないか）は、前の2年で付けた印が次の年にはほとんど続かなかったので出していません（騎手の成績そのものは、AIの数字にもう入っています）。</li>
+        <li><span class="tag" style="color:var(--flag)">荒れやすい</span> <span class="tag" style="color:var(--turf)">かたい</span>（12/13から）＝AIの上位3頭（3着内の順）の3着内の見込みを足した数（来る頭数の見込み）。1.25頭未満を「荒れやすい」、1.75頭以上を「かたい」にしています（それぞれ全部のレースの約2割）。2021〜26年では、どの組も見込みと実際の頭数がほぼ同じでした（差 0.03頭以内）。荒れやすいレースは、上位3頭が1頭も来ないのが6回に1回ほど・上位2頭のワイドが当たるのは7回に1回ほど。かたいレースは、1頭も来ないのが70回に1回ほど・上位2頭のワイドが2回に1回ほどでした。ハンデ戦は荒れやすい側に寄りますが、AIはそれをもう見込んでいます（検証計画 HC1・HC2）。</li>
         <li><b>12/12から3着内の数字を少し直しました。</b>2021〜26年で確かめると、3着内の見込みは70%以上の馬で約3ポイント、10%未満の馬で少し高めに出ていたので、見込みの帯ごとに直しています（1着・連対・ワイドの数字と、並びはほとんど変わりません）。</li>
         <li><b>11/21から材料を足しました。</b>「どんな相手に勝ったか・負けたか」から作る強さの点数と、「前走でいっしょに走った馬が、そのあとどうだったか」です。2021〜26年の確かめで、1着・3着内とも両方の期間で当たり方が良くなりました（1番手の1着率 30.6%・29.2%→30.8%・29.7%。1番人気は33〜34%）。</li>
         <li><b>騎手の話</b>（2021〜26年の確かめ）：三浦皇成騎手の芝は、3着内は人気どおりでも、1着は人気の8割ほどです（1着に置くより2〜3着に置く向き）。北村友一騎手の新馬戦は、1着が人気の1.6倍ほどでした（6年で242騎乗と少ないので目安）。SNSで言われる騎手の得意・不得意を51個確かめて、人気より当たっていたのは、この2つと西村淳也騎手の京都の芝（3着内が人気の1.2倍ほど、ぎりぎり）だけでした。</li>
@@ -256,6 +260,9 @@ function raceCard(r, state) {
   const n = r['馬'].length;
   const sh1 = to100(r['馬'].map(h => h['一着'])), sh2 = to100(r['馬'].map(h => h['連対'] ?? null)), sh3 = to100(r['馬'].map(h => h['三着内']));
   const F = feats(r);
+  // 荒れやすさ（検証計画 HC2）：AIの上位3頭（3着内の順）の3着内の見込みの和＝来る頭数の見込み。1.25未満は荒れやすい、1.75以上はかたい
+  const E3 = r['馬'].filter(h => h['順位'] <= 3).reduce((s, h) => s + (h['三着内'] || 0), 0) / 100;
+  const rough = E3 < 1.25 ? '<span class="rough hi">荒れやすい</span>' : (E3 >= 1.75 ? '<span class="rough lo">かたい</span>' : '');
   const ordIx = r['馬'].map((h, k) => k).sort((a, b) => r['馬'][a]['順位'] - r['馬'][b]['順位']);
   const rows = ordIx.map(k => {
     const h = r['馬'][k];
@@ -293,11 +300,13 @@ function raceCard(r, state) {
     `<span class="cond ${sd}">${esc(r['芝ダ'])}${esc(r['距離'])}m</span><span class="t">${r['頭数']}頭</span>` +
     (isNew ? '<span class="warn">新馬：人気を重く</span>' : '') +
     (F.ace >= 0 ? `<span class="acelabel">抜けて強い ${r['馬'][F.ace]['馬番']}番</span>` : '') +
+    rough +
     (state === 'next' ? '<span class="nextlabel">次のレース</span>' : '') + `</div>` +
     rec + `<div class="hr hd"><span class="rk">順</span><span class="um">馬番</span><div class="hn">馬名</div>` +
     `<div class="st"><span>指数</span><span>平均タイム</span><span class="p1">1着</span><span class="p1">連対</span><span class="p1">3着内</span></div></div>${rows}` +
     (pairs ? `<div class="pairs"><span>馬連</span>${pairs}${any3}</div>` : '') +
     (wides ? `<div class="pairs"><span>ワイド</span>${wides}</div>` : '') +
+    `<div class="pairs"><span>上位3頭で3着内に来る見込み <b>${E3.toFixed(1)}頭</b>${E3 < 1.25 ? '（荒れやすい）' : E3 >= 1.75 ? '（かたい）' : ''}</span></div>` +
     ((r['展開予想'] || r['短評']) ? `<div class="memo">` + (r['展開予想'] ? `<p><b>展開予想</b>${esc(r['展開予想'])}</p>` : '') + (r['短評'] ? `<p><b>短評</b>${esc(r['短評'])}</p>` : '') + `</div>` : '') + `</article>`;
 }
 
