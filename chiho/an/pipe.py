@@ -222,6 +222,17 @@ if SOFT:      # 1着 ∝ 順を学ぶモデルの1着^a × HGBの3着内^b、3�
         import jk_q1
         _old = TE['p1'].copy(); TE['p1'] = jk_q1.apply(TE['p1'], TE, _qf['値'], _gk, 'nar')
         log('偏りの直し', '1着の見込みの動き 平均', round(float((TE['p1'] - _old).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p1'] - _old).abs().max()) * 100, 1))
+    _bwf = NFIX.get('体の大きさの直し') or {}
+    if _bwf.get('値') and (_bwf.get('使う') or os.environ.get('CHIHO_BW1') == '1'):
+        # 体の大きさの直し（検証計画 KS4・KS5）：前の5場のレースの馬体重と、今回の斤量÷その馬体重の区分ごとの値を1着の見込みに掛けて、足して1に直す（朝のAIは馬体重を材料にしていないため）
+        _hs = H.sort_values(['馬', '日', 'レース番号'])
+        _pw = pd.to_numeric(_hs['馬体重'], errors='coerce').groupby(_hs['馬']).shift(1).reindex(TE.index).to_numpy()
+        _pr = pd.to_numeric(TE['負担重量'], errors='coerce').to_numpy() / _pw
+        _lw = np.select([np.isnan(_pw), _pw < 420, _pw < 450, _pw < 480, _pw < 510], ['無い', '〜420', '420〜450', '450〜480', '480〜510'], '510〜')
+        _lr = np.select([np.isnan(_pr), _pr < 0.11, _pr < 0.12, _pr < 0.13], ['無い', '〜0.11', '0.11〜0.12', '0.12〜0.13'], '0.13〜')
+        _v = _bwf['値']; _k = np.array([_v.get('体重・' + a, 0.0) + _v.get('斤量比・' + b, 0.0) for a, b in zip(_lw, _lr)])
+        _old = TE['p1'].copy(); TE['p1'] = TE['p1'] * np.exp(_k); TE['p1'] = TE['p1'] / TE['p1'].groupby(_gk).transform('sum')
+        log('体の大きさの直し', '前の馬体重がある馬', int((~np.isnan(_pw)).sum()), '／', len(TE), '1着の見込みの動き 平均', round(float((TE['p1'] - _old).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p1'] - _old).abs().max()) * 100, 1))
 # 前の所属による直し（origin_fix.py で2021〜2025年から決めた値。全部の場の前の成績があるときだけ）
 H = H.sort_values(['馬', '日', 'レース番号'])
 first = np.select([(H['五場走数'] == 0) & (H['全走'] == 0), (H['五場走数'] == 0) & (H['初データ'] == 1) & (H['芝走'] > 0),
