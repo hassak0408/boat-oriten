@@ -6,10 +6,10 @@ sys.path.insert(0, '/home/claude/boat-oriten/chiho/jra'); import jk_q1
 ST = '/home/claude/chiho-keiba'; K = ['競馬場', '競走年月日', 'レース番号']
 
 
-def build(card_cols=()):
+def build(card_cols=(), jcol='pl_1_n_def'):
     NF = json.load(open('/home/claude/boat-oriten/chiho/an/nar_fix.json', encoding='utf-8'))
     rd = lambda pat, cols=None: pd.concat([pd.read_csv(f, dtype={k: str for k in K}, usecols=cols) for f in sorted(glob.glob(pat))], ignore_index=True)
-    D = rd(f'{ST}/data/exp/nk_rt1_pred_*.csv.gz', K + ['馬番', '年', 'n', '勝', '3着内', '五場走数', 'pl_1_n_def', 'pl_3_n_def'])
+    D = rd(f'{ST}/data/exp/nk_rt1_pred_*.csv.gz', K + ['馬番', '年', 'n', '勝', '3着内', '五場走数', 'pl_1_n_def', 'pl_3_n_def'] + ([jcol] if jcol not in ('pl_1_n_def',) else []))
     M6 = rd(f'{ST}/data/exp/nk_m6b_pred_*.csv.gz', K + ['馬番', 'h_EV', 'mg_EV'])
     HQ = pd.read_csv(f'{ST}/data/exp/nq2_h.csv.gz', dtype={k: str for k in K})
     for X in (D, M6, HQ): X['馬番'] = pd.to_numeric(X['馬番'], errors='coerce')
@@ -25,7 +25,7 @@ def build(card_cols=()):
     D = D[ok].reset_index(drop=True); D['g'] = D.groupby(K, sort=False).ngroup(); G = D['g'].to_numpy(); NG = G.max() + 1
     gs = lambda v: np.bincount(G, v, NG)[G]
     n3 = lambda v: np.clip(v * np.minimum(3, D['n'].to_numpy()) / gs(v), 1e-4, 0.97)
-    l1 = np.log(np.clip(D['pl_1_n_def'].to_numpy() / gs(D['pl_1_n_def'].to_numpy()), 1e-6, 1))
+    l1 = np.log(np.clip(D[jcol].to_numpy() / gs(D[jcol].to_numpy()), 1e-6, 1))
     hh = n3(D['h_EV'].to_numpy()); mm = D['mg_EV'].to_numpy() - gs(D['mg_EV'].to_numpy()) / np.bincount(G, minlength=NG)[G]
     s = NF['a'] * l1 + NF['b'] * np.log(hh) - NF['着差のモデル']['e'] * mm; s = s - pd.Series(s).groupby(G).transform('max').to_numpy()
     p = np.exp(s); p = p / gs(p)
