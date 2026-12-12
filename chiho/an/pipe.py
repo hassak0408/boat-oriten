@@ -287,6 +287,16 @@ _r = TE['p1'] / (1 - TE['p1']).clip(lower=1e-9)
 TE['p2'] = (TE['p1'] + TE['p1'] * (_r.groupby([TE[k] for k in KEY]).transform('sum') - _r)).clip(1e-4, 0.999)
 if os.path.exists(_rc):
     _RC = json.load(open(_rc, encoding='utf-8')); TE['p2'] = np.interp(TE['p2'], _RC['見込み'], _RC['直した見込み'])
+# 1着 ≤ 連対 ≤ 3着内 にそろえる（検証計画 PM1。3着内は別の直し方で出すので、強い馬でまれに3着内が連対より下になる。足りない3着内を足し、足した分は同じレースのほかの馬から割合で引く）
+TE['p2'] = np.maximum(TE['p2'], TE['p1'])
+_up = (TE['p2'] > TE['p3']).values
+if _up.any():
+    _g = [TE[k] for k in KEY]; _new = np.minimum(np.maximum(TE['p3'], TE['p2']), 0.97)
+    _add = (_new - TE['p3']).groupby(_g).transform('sum'); _rest = TE['p3'].where(~_up, 0.0).groupby(_g).transform('sum')
+    TE['p3'] = np.where(_up, _new, (TE['p3'] * (1 - _add / _rest.clip(lower=1e-9))).clip(1e-4, 0.97))
+    TE['p2'] = np.minimum(TE['p2'], TE['p3'])
+    TE['順位'] = TE.groupby(KEY)['p3'].rank(ascending=False, method='first').astype(int); TE['勝ちきり度'] = TE['p1'] / TE['p3']
+    log('1着≤連対≤3着内にそろえた馬', int(_up.sum()))
 TE['向き'] = np.where(TE['勝ちきり度'] >= 0.5, '頭向き', np.where(TE['勝ちきり度'] <= 0.2, 'ヒモ向き', ''))
 # 馬連の組の見込み（pair2.py の B：1着は1着の見込み、2着は3着内の見込みで割り振る。pair_calib.json で直す）
 CAL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pair_calib.json'), encoding='utf-8'))
