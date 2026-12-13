@@ -15,6 +15,9 @@
   15) ZN4：地方の、かなり来やすい型×7番人気以下の複勝（2026-11-27〜）
   14) BL3：地方の、AIと窓口のオッズを合わせた見込みで割安な馬の単勝（2026-11-26〜）
   6) ZN1・ZN2：地方の市場のずれの印（型ごとの頭数・1着・単勝の回収）と、来やすい型（かなり含む）で4〜6番人気（確定）の単勝（2026-11-18〜）
+  18) NB2・KS5：地方の1着の見込みの帯ごとの合い方（2026-11-17〜。12/16 から KS5 あり）
+  19) KS1：地方のよその騎手の1着（2026-11-17〜）
+  20) HC2：中央の荒れやすさの印（2026-12-13〜）
   5) WD8：地方の締切前（発走の1分以上前でいちばんあとの回）のワイドのオッズと、AIの見込みを合わせた見込みの値打ち別（2026-11-12〜。重みは 11/11 までの167レースで決めて固定）
 使い方：python chiho/fwd.py STORE [nosave]"""
 import os, sys, glob, json, subprocess, datetime as dt, numpy as np, pandas as pd
@@ -480,6 +483,52 @@ for k, r in PK['地方'].items():
             S7.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
 lines.append('【地方】SN7：★（かなり来やすい型×窓口で4〜6番人気）の単勝（12/10〜。300回で78%を下回ったらやめる線）')
 lines.append(f"  {len(S7)}回・1着 {sum(1 for _, y in S7 if y > 0)}・払戻 {sum(y for _, y in S7):,.0f}円・回収 {pct(sum(y for _, y in S7) / 100, len(S7))}" if S7 else '  まだ無い')
+lines.append('')
+# 18) NB2・KS5：地方の1着の見込みの帯ごとの合い方（本物の一覧の p1。取消などで着の無い馬を外して足して1に直す。KS5＝体の大きさの直しは 12/16 の5場の一覧から）
+NBB = [0, .05, .10, .20, .30, .40, .50, 1.01]; NBL = ['〜5', '5〜10', '10〜20', '20〜30', '30〜40', '40〜50', '50〜']; KS5_FROM = '20261216'
+NB = {}
+for k, r in PK['地方'].items():
+    if k[0] < START['地方'] or k not in RES['地方']: continue
+    fin = RES['地方'][k]['fin']; hs = [h for h in r['馬'] if fin.get(h['馬番']) == fin.get(h['馬番']) and 'p1' in h]
+    if len(hs) < 5 or not any(fin.get(h['馬番']) == 1 for h in hs): continue
+    s_ = sum(h['p1'] for h in hs); per_ = '12/16〜（KS5 あり）' if k[0] >= KS5_FROM else '〜12/15（KS5 なし）'
+    for h in hs:
+        q = h['p1'] / s_; b = NBL[int(np.searchsorted(NBB, q, side='right')) - 1]; v = NB.setdefault((per_, b), [0, 0, 0.0]); v[0] += 1; v[1] += fin[h['馬番']] == 1; v[2] += q
+lines.append('【地方】NB2・KS5：1着の見込みの帯ごとの合い方（11/17〜。実際÷見込み。NB2 は 5〜20% が1より上・30%以上が1より下の形が続くかを見張る。数だけ）')
+for per_ in ('〜12/15（KS5 なし）', '12/16〜（KS5 あり）'):
+    vs = [(b, NB[(per_, b)]) for b in NBL if (per_, b) in NB]
+    lines.append(f'  {per_}：' + ('・'.join(f'{b} {v[0]}頭 {v[1] / v[2]:.2f}' for b, v in vs) if vs else 'まだ無い'))
+# 19) KS1：地方のよその騎手（所属がその場の地元でない騎手）の1着の 実際÷見込み（11/17〜。数だけ）
+LOCAL = {'盛岡': {'岩手'}, '水沢': {'岩手'}, '園田': {'兵庫'}, '姫路': {'兵庫'}, '笠松': {'笠松', '愛知'}}; AFF = {}
+for d in sorted(glob.glob(f'{store}/data/daily/2*')):
+    hp = f'{d}/race_horselist.csv.gz'
+    if os.path.basename(d) < START['地方'] or not os.path.exists(hp): continue
+    Hh = rd(hp)
+    if '騎手所属' not in Hh: continue
+    for a_, b_, c_, e_, f_ in zip(Hh['競走年月日'], Hh['競馬場'], Hh['レース番号'], Hh['馬番'], Hh['騎手所属']):
+        if num(c_) == num(c_) and num(e_) == num(e_): AFF[(a_, b_, int(num(c_)), int(num(e_)))] = f_
+KJ = {'よその騎手': [0, 0, 0.0], '地元の騎手': [0, 0, 0.0]}
+for k, r in PK['地方'].items():
+    if k[0] < START['地方'] or k not in RES['地方'] or k[1] not in LOCAL: continue
+    fin = RES['地方'][k]['fin']; hs = [h for h in r['馬'] if fin.get(h['馬番']) == fin.get(h['馬番']) and 'p1' in h]
+    if len(hs) < 5 or not any(fin.get(h['馬番']) == 1 for h in hs): continue
+    s_ = sum(h['p1'] for h in hs)
+    for h in hs:
+        a_ = AFF.get((k[0], k[1], k[2], int(h['馬番'])))
+        if a_ is None: continue
+        v = KJ['よその騎手' if a_ not in LOCAL[k[1]] else '地元の騎手']; v[0] += 1; v[1] += fin[h['馬番']] == 1; v[2] += h['p1'] / s_
+lines.append('【地方】KS1：よその騎手の1着（11/17〜。過去は 1.17・1.08。数だけ）')
+lines += [f'  {nm}：{v[0]}頭・1着 {v[1]}・見込みの和 {v[2]:.1f}（実際÷見込み {v[1] / v[2]:.2f}）' if v[2] else f'  {nm}：まだ無い' for nm, v in KJ.items()]
+# 20) HC2：中央の荒れやすさの印（12/13〜）。上位3頭（3着内の順）の3着内の見込みの和 E と、実際に来た頭数
+HC2_FROM = '20261213'; HC = {}
+for k, r in PK['中央'].items():
+    if k[0] < HC2_FROM or k not in RES['中央']: continue
+    fin = RES['中央'][k]['fin']; top3 = [h for h in r['馬'] if h.get('順位', 99) <= 3]
+    if len(top3) < 3 or not any(v == 1 for v in fin.values()): continue
+    E = sum(h['三着内'] for h in top3) / 100; lab = '荒れやすい' if E < 1.25 else 'かたい' if E >= 1.75 else 'ふつう'
+    v = HC.setdefault(lab, [0, 0.0, 0]); v[0] += 1; v[1] += E; v[2] += sum(1 for h in top3 if (fin.get(h['馬番']) or 99) <= 3)
+lines.append('【中央】HC2：荒れやすさの印（12/13〜。上位3頭で3着内に来る見込みの頭数と実際。過去は どの印も差 0.03頭以内）')
+lines += [f'  {lab}：{HC[lab][0]}レース・見込み {HC[lab][1] / HC[lab][0]:.2f}頭・実際 {HC[lab][2] / HC[lab][0]:.2f}頭' if lab in HC else f'  {lab}：まだ無い' for lab in ('荒れやすい', 'ふつう', 'かたい')]
 lines.append('')
 txt = '\n'.join(lines) + '\n'; print(txt)
 if not NOSAVE:
