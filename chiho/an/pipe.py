@@ -260,6 +260,13 @@ if USE3:
         _rc = pd.Series(_k3 != 1.0, index=TE.index).groupby([TE[k] for k in KEY]).transform('any').values      # 直した馬のいるレースだけ足し直す（ほかのレースは表示を変えない）
         TE['p3'] = np.where(_rc, (TE['p3'] * np.minimum(3, TE['n']) / TE.groupby(KEY)['p3'].transform('sum')).clip(upper=0.97), TE['p3'])
         log('来た場ごとの直し', {v: int(((_fr == v).values & _first).sum()) for v in sorted(set(_v1) | set(_v3))}, '頭')
+# 3着内の帯の直し（検証計画 KN2。値は2021〜2026年で決めた）：3着内の見込みに帯ごとの値を掛けて、レースの中で足して min(3,頭数) に直す（10%未満を下げ、20〜60%を少し上げる）
+_bf3 = NFIX.get('3着内の帯の直し') or {}
+if _bf3.get('値') and (_bf3.get('使う') or os.environ.get('CHIHO_KN2') == '1'):
+    _b3 = np.clip(np.searchsorted(_bf3['帯'], TE['p3'].values, side='right') - 1, 0, len(_bf3['値']) - 1)
+    _old3 = TE['p3'].copy(); TE['p3'] = TE['p3'] * np.asarray(_bf3['値'])[_b3]
+    TE['p3'] = (TE['p3'] * np.minimum(3, TE['n']) / TE.groupby(KEY)['p3'].transform('sum')).clip(1e-4, 0.97)
+    log('3着内の帯の直し', '3着内の見込みの動き 平均', round(float((TE['p3'] - _old3).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p3'] - _old3).abs().max()) * 100, 1))
 TAG = {'中央': '中央から初戦', 'ほかの地方': 'ほかの地方から初戦', '外（芝なし）': '転入初戦', 'デビュー': '初出走'}
 TE['印'] = [TAG.get(k, '') if (isinstance(k, str) and s == 1) else '' for k, s in zip(TE['来かた'], TE['戦目'])]
 TE['p1'] = TE['p1'] / TE.groupby(KEY)['p1'].transform('sum')
