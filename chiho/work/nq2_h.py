@@ -22,7 +22,15 @@ ns = {'__name__': '__nq2__', '__file__': f'{AN}/pipe.py'}
 exec(compile(src, f'{AN}/pipe.py', 'exec'), ns)
 H = ns['H']; print('USE3', ns['USE3'], '行', len(H))
 sys.path.insert(0, os.path.join(AN, '..', 'jra')); import jk_q1
-cols = ns['KEY'] + ['馬番', '年', '予測', '枠番'] + [c for c in jk_q1.NEEDS_NAR if c not in ('年',)]
+# FT1：来かた×戦目（pipe.py の「前の所属による直し」と同じ作り）
+import numpy as np
+H = H.sort_values(['馬', '日', 'レース番号'])
+first = np.select([(H['五場走数'] == 0) & (H['全走'] == 0), (H['五場走数'] == 0) & (H['初データ'] == 1) & (H['芝走'] > 0),
+                   (H['五場走数'] == 0) & (H['初データ'] == 1), (H['五場走数'] == 0) & (H['初データ'] == 0)], ['デビュー', '中央', '外（芝なし）', 'ほかの地方'], '')
+H['来かた'] = pd.Series(first, index=H.index).replace('', np.nan); H['来かた'] = H.groupby('馬')['来かた'].transform(lambda s: s.ffill())
+H['戦目'] = H['五場走数'] + 1
+H['組'] = np.where(H['来かた'].notna() & (H['戦目'] <= 3), H['来かた'].astype(str) + H['戦目'].astype(int).astype(str), '')
+cols = ns['KEY'] + ['馬番', '年', '予測', '枠番', '組', '来かた', '戦目'] + (['前場'] if '前場' in H else []) + [c for c in jk_q1.NEEDS_NAR if c not in ('年',)]
 miss = [c for c in cols if c not in H]; print('無い列', miss)
 O = H.loc[~H['予測'], [c for c in cols if c in H]].copy()
 os.makedirs(f'{store}/data/exp', exist_ok=True)
