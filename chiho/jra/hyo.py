@@ -133,8 +133,8 @@ def main():
         r = dl.get(f'{dl.BASE}/datafile/seiseki/report/{y}.html')
         if r is None or r.status_code != 200: print(y, '一覧を読めない', flush=True); continue
         names = sorted(set(re.findall(r'(%s\d{4}-hyo-[a-z]+)\.pdf' % y, r.text)))
-        print(y, '発売票数のPDF', len(names), 'うち済み', sum(1 for n in names if idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0), flush=True)
-        done = lambda n: idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0      # レースが0の日（読み取れなかった日）は済みにしない
+        print(y, '発売票数のPDF', len(names), 'うち済み', sum(1 for n in names if (idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0) or idx.get(n, {}).get('試した', 0) >= 3), flush=True)
+        done = lambda n: (idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0) or idx.get(n, {}).get('試した', 0) >= 3      # レースが0の日は済みにしない（3回までやり直す）
         for name in names:
             if done(name): continue
             p = dl.get(f'{dl.BASE}/datafile/seiseki/report/{y}/{name}.pdf')
@@ -147,7 +147,7 @@ def main():
                     rs, shp = parse_pdf_shapes(path, store)
                     print(name, '形で読む', json.dumps(shp, ensure_ascii=False), flush=True)
                 if not rs:
-                    idx[name] = {'済': False, 'エラー': 'レースを1つも読めない', **({'形で読んだ': shp} if shp else {})}
+                    idx[name] = {'済': False, 'エラー': 'レースを1つも読めない', '試した': idx.get(name, {}).get('試した', 0) + 1, **({'形で読んだ': shp} if shp else {})}
                 else:
                     write(f'{out}/{name}.csv.gz', rs)
                     idx[name] = {'済': True, 'レース': len(rs), '行': sum(len(x['票']) for x in rs), **({'形で読んだ': shp} if shp else {})}

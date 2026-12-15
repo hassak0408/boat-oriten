@@ -71,7 +71,7 @@ def main():
             p = f'{out}/{n}_races.csv.gz'
             if not os.path.exists(p): return False
             with gzip.open(p, 'rt', encoding='utf-8') as fh: return RC[-1] in next(csv.reader([fh.readline()]))
-        done = lambda n: idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0 and (redo != 'all' or has_new(n)) and not (redo == '1' and idx[n].get('合わないレース')) \
+        done = lambda n: ((idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0) or idx.get(n, {}).get('試した', 0) >= 5) and (redo != 'all' or has_new(n)) and not (redo == '1' and idx[n].get('合わないレース')) \
             and not (redo == 'lap' and idx[n].get('ラップが合わない'))      # lap：ラップの数が距離と合わないレースがあった日を読み直す。レースが0の日（読み取れなかった日）は済みにしない
         print(y, 'PDFの数', len(names), 'うち済み', sum(1 for n in names if done(n)), flush=True)
         for name in names:
@@ -81,8 +81,10 @@ def main():
             rec = {'済': False}
             if p is None or p.status_code != 200 or p.content[:4] != b'%PDF':
                 rec['エラー'] = f'読めない {getattr(p, "status_code", None)}'; idx[name] = rec; continue
+            k0 = idx.get(name, {}).get('試した', 0)
             idx[name] = process(name, p.content, out)
-            if not idx[name]['済']: continue
+            if not idx[name]['済']:
+                idx[name]['試した'] = k0 + 1; continue      # 読めない日は5回までやり直す
             n_done += 1
             json.dump(idx, open(ip, 'w', encoding='utf-8'), ensure_ascii=False, indent=0)
             if time.time() - last_save > 1800: save(store, f'中央競馬の成績表（途中） {y}'); last_save = time.time()
