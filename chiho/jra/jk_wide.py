@@ -15,6 +15,21 @@ def pairprob(p, l2, l3):
     return M + M.T
 
 
+def top_wide2(nums, p1, p3, CAL, coef, m=3):
+    """WP1（検証計画）：今の見込み v（1着の見込みから）に3着内の見込みを足した形。
+    logit(q)＝a・logit(v)＋b・(logit(p3_i)＋logit(p3_j))＋c・|logit(p3_i)−logit(p3_j)|＋d。並びも q の順。5頭より少ないレースは今の形"""
+    nums = np.asarray(nums).astype(int); p1 = np.asarray(p1, dtype=float); p1 = p1 / p1.sum()
+    if len(nums) < 5: return top_wide(nums, p1, CAL, m)
+    p3 = np.clip(np.asarray(p3, dtype=float), 1e-4, 1 - 1e-4)
+    M = pairprob(p1, CAL['λ2'], CAL['λ3']); iu = np.triu_indices(len(nums), 1)
+    v = np.clip(np.interp(M[iu], CAL['見込み'], CAL['直した見込み']), 1e-4, 1 - 1e-4)
+    lg = lambda x: np.log(x / (1 - x)); a, b, c, d = coef
+    la, lb = lg(p3[iu[0]]), lg(p3[iu[1]])
+    q = 1 / (1 + np.exp(-(a * lg(v) + b * (la + lb) + c * np.abs(la - lb) + d)))
+    o = np.argsort(-q, kind='stable')[:m]
+    return [('-'.join(str(x) for x in sorted((nums[iu[0][k]], nums[iu[1][k]]))), float(q[k])) for k in o]
+
+
 def top_wide(nums, p1, CAL, m=3):
     """見込みの高い順に m 組：[('馬番-馬番', 見込み), …]。4頭より少ないレースは出さない"""
     nums = np.asarray(nums).astype(int); p1 = np.asarray(p1, dtype=float); p1 = p1 / p1.sum()

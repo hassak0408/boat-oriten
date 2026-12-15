@@ -364,7 +364,11 @@ for (place, ymd, rno), g in sorted(TE.groupby(KEY), key=lambda kv: (order.get(kv
     hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 型=r['型'], **({'理由': r['理由']} if r['型'] and isinstance(r.get('理由'), str) and r.get('理由') else {}), 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 連対=round(float(r['p2']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'], 向き=r['向き'],
                逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), **({'出遅れ癖': True} if r.get('出遅れ5', 0) >= 2 else {}), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
     tp = top_pairs(g)
-    wp = jk_wide.top_wide(g['馬番'].astype(int).values, g['p1'].values, WCAL) if WCAL else []      # ワイドの組の見込み（検証計画 WD3）
+    _w1 = NFIX.get('ワイドの3着内の直し') or {}
+    if WCAL and (_w1.get('使う') or os.environ.get('CHIHO_WP1') == '1'):      # 3着内の見込みも使う（検証計画 WP1）
+        wp = jk_wide.top_wide2(g['馬番'].astype(int).values, g['p1'].values, g['p3'].values, WCAL, _w1['係数'])
+    else:
+        wp = jk_wide.top_wide(g['馬番'].astype(int).values, g['p1'].values, WCAL) if WCAL else []      # ワイドの組の見込み（検証計画 WD3）
     out['レース'].append(dict(場=place, R=int(rno), 発走=post, 距離=info.get('距離', ''), 頭数=len(g), 馬=hs,
                             馬連=[dict(組=a, 見込み=round(b * 100)) for a, b in tp], ワイド=[dict(組=a, 見込み=round(b * 100)) for a, b in wp]))
     lines.append(head)
