@@ -1,6 +1,8 @@
 """中央競馬の成績表（JRA公式サイトのPDF）を年ごとに落として読み、レースと馬の表（CSV、gzip）にして STORE/jra/data/年/ に置く。PDFそのものは残さない。
 - 読み込みは10秒に1回まで。読み終わった日は index.json に記録し、次の回は飛ばす（その年の一覧のページだけは毎回読む）。
 - 環境変数 LIMIT_MIN（分）を過ぎたら止めて、残りの数を出す（GITHUB_OUTPUT の left）。
+- 2026年12月12日の分から、PDFの字の対応が壊れて、ふつうに読むとレースが0になる。そのときは字の形で読む（glyph.py。その日のレース結果のページ
+  STORE/jra/ses/ と突き合わせるので、ped.py ses を先に動かす）。読めなかった日（レースが0）は済みにしない。
 使い方：python chiho/jra/dl.py STORE 年 [年 ...]"""
 import os, re, io, sys, csv, gzip, json, time, tempfile, subprocess, requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -49,8 +51,11 @@ def write(path, head, rows):
         w = csv.writer(f); w.writerow(head); w.writerows(rows)
 
 
+STORE = ['']
+
+
 def main():
-    store = sys.argv[1]; years = sys.argv[2:]
+    store = sys.argv[1]; years = sys.argv[2:]; STORE[0] = store
     limit = float(os.environ.get('LIMIT_MIN', '320')) * 60; mx = int(os.environ.get('MAX_FILES', '0') or 0)
     t0 = time.time(); last_save = time.time(); left = 0; n_done = 0
     for y in years:
@@ -66,8 +71,8 @@ def main():
             p = f'{out}/{n}_races.csv.gz'
             if not os.path.exists(p): return False
             with gzip.open(p, 'rt', encoding='utf-8') as fh: return RC[-1] in next(csv.reader([fh.readline()]))
-        done = lambda n: idx.get(n, {}).get('済') and (redo != 'all' or has_new(n)) and not (redo == '1' and idx[n].get('合わないレース')) \
-            and not (redo == 'lap' and idx[n].get('ラップが合わない'))      # lap：ラップの数が距離と合わないレースがあった日を読み直す
+        done = lambda n: idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0 and (redo != 'all' or has_new(n)) and not (redo == '1' and idx[n].get('合わないレース')) \
+            and not (redo == 'lap' and idx[n].get('ラップが合わない'))      # lap：ラップの数が距離と合わないレースがあった日を読み直す。レースが0の日（読み取れなかった日）は済みにしない
         print(y, 'PDFの数', len(names), 'うち済み', sum(1 for n in names if done(n)), flush=True)
         for name in names:
             if done(name): continue
@@ -93,7 +98,14 @@ def process(name, content, out):
     d = tempfile.mkdtemp(); path = os.path.join(d, name + '.pdf')
     try:
         open(path, 'wb').write(content)
-        rs = parse.parse_pdf(path)
+        rs = parse.parse_pdf(path); shp = None
+        if not rs and STORE[0]:      # 字の対応が壊れたPDF：字の形で読む
+            try:
+                import glyph
+                rs, shp = glyph.parse_pdf(path, STORE[0], name)
+            except Exception as e:
+                shp = {'エラー': repr(e)[:200]}
+            print(name, '形で読む', json.dumps(shp, ensure_ascii=False), flush=True)
     except Exception as e:
         return {'済': False, 'エラー': repr(e)[:200]}
     finally:
@@ -109,6 +121,8 @@ def process(name, content, out):
         if x.get('芝ダ') in ('芝', 'ダート') and x.get('距離') and len(x.get('ラップ') or []) != -(-int(x['距離']) // 200): lapbad.append(x['R'])
     write(f'{out}/{name}_races.csv.gz', RC, rows_r); write(f'{out}/{name}_horses.csv.gz', HC, rows_h)
     print(name, 'レース', len(rs), '頭', len(rows_h), '合わない', bad, 'ラップが合わない', lapbad, flush=True)
+    if not rs: return {'済': False, 'エラー': 'レースを1つも読めない（PDFの形が変わった？）', 'バイト': len(content), **({'形で読んだ': shp} if shp else {})}
+    if shp: return {'済': True, '形で読んだ': shp, 'レース': len(rs), '頭': len(rows_h), '合わないレース': bad, 'ラップが合わない': lapbad, 'バイト': len(content)}
     return {'済': True, 'レース': len(rs), '頭': len(rows_h), '合わないレース': bad, 'ラップが合わない': lapbad, 'バイト': len(content)}
 
 

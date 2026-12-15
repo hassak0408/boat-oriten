@@ -1,0 +1,512 @@
+"""成績表PDFの字を、字の形から読む。
+2026年12月12日の分から、JRAの成績表PDFの作り方が変わり（作成ソフト DIGI/EW）、字のほとんどが EdiF という小さなフォント
+（1つに最大256字）に入って、その「字の番号→字」の表（ToUnicode）が全部〓になった。ふつうに読むと字が出ない（parse.py でレースが0）。
+- 同じ字は同じ形（輪郭）なので、形で字を決める。形→字は次の順に決める：
+  1) その日のレース結果のページ（STORE/jra/ses/。ped.py が読む HTML）と、PDFの表の行を、着順の順に突き合わせる
+     （枠・馬番・馬名・性齢・騎手・調教師・タイム・馬体重・増減）。
+  2) 前に覚えた形（STORE/jra/glyph/learned.json）。
+  3) 古いPDF（字の番号が分かる）から作った形の見本（STORE/jra/glyph/ref.npz）と比べて、よく似ているもの。
+  4) どれでもない字は〓。丸数字・㈱などは前の読み方と同じく〓にする。
+- 新しいPDFには、切り抜き（W n）で隠れた字の写しが入っている。切り抜きの外の字は拾わない（clip_on）。
+- 読んだあと、レース結果のページと比べる（馬番ごとの馬名・着順）。合わなければ使わない。
+使い方：
+  python chiho/jra/glyph.py ref STORE PDF ...      古いPDFから形の見本を作る（STORE/jra/glyph/ref.npz）
+  python chiho/jra/glyph.py test STORE PDF         読んでみて、レース結果のページと比べる（ファイル名は 年-回場日.pdf）"""
+import os, re, io, sys, json, gzip, hashlib, collections
+import numpy as np
+import pypdf
+import pdfplumber
+import pdfminer.pdffont as pf
+import pdfminer.pdfinterp as pi
+import pdfminer.converter as cv
+from pdfminer.utils import apply_matrix_pt
+from fontTools.cffLib import CFFFontSet
+from fontTools.pens.recordingPen import RecordingPen
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import parse
+
+SZ = 48
+TH, MARGIN = 0.96, 0.02           # 見本と比べるときの似ている度合い（コサイン）と、2番目（別の字）との差
+TH2, MARGIN2 = 0.88, 0.10         # 少し似ていなくても、2番目との差が大きいときは使う（ひらがななど。書体の太さが少しちがう）
+BLANK = re.compile(r'[\u2460-\u24ff\u3200-\u33ff\u00bc-\u00be\u2150-\u215f]')     # 丸数字・㈱・分数（½ など）：前の読み方と同じく〓
+
+
+# ---------------- 字の形 ----------------
+def shape_of(cs):
+    pen = RecordingPen(); cs.draw(pen)
+    return tuple((op, tuple((round(x), round(y)) for x, y in pts)) for op, pts in pen.value)
+
+
+def hkey(shape):
+    return hashlib.sha1(repr(shape).encode()).hexdigest()[:20]
+
+
+def cff_of(ff):
+    c = CFFFontSet(); c.decompile(io.BytesIO(ff.get_object().get_data()), None)
+    return c[c.fontNames[0]]
+
+
+def edif_shapes(path):
+    """{(フォント名, 字の番号): 形}（EdiF のフォントだけ）"""
+    r = pypdf.PdfReader(path); out = {}; seen = set()
+    for pg in r.pages:
+        res = pg.get('/Resources')
+        if not res or '/Font' not in res: continue
+        fonts = [v.get_object() for v in res['/Font'].values()]
+        xo = res.get('/XObject')      # 中の小さな図（Form）のフォントも見る
+        if xo:
+            for v in xo.values():
+                v = v.get_object(); rr = v.get('/Resources')
+                if rr and '/Font' in rr.get_object(): fonts += [w.get_object() for w in rr.get_object()['/Font'].values()]
+        for f in fonts:
+            name = str(f.get('/BaseFont', ''))[1:]
+            if name in seen or 'EdiF' not in name or f.get('/Subtype') != '/Type1': continue
+            seen.add(name)
+            fd = f.get('/FontDescriptor'); ff = fd.get_object().get('/FontFile3') if fd else None
+            if ff is None: continue
+            top = cff_of(ff); csets = top.CharStrings
+            enc = f.get('/Encoding'); enc = enc.get_object() if enc is not None else None
+            if not (isinstance(enc, dict) and '/Differences' in enc): continue
+            c = 0
+            for x in enc['/Differences']:
+                if isinstance(x, int): c = x; continue
+                g = str(x)[1:]
+                if g in csets:
+                    try: out[(name, c)] = shape_of(csets[g])
+                    except Exception: pass
+                c += 1
+    return out
+
+
+def cid_shapes(path):
+    """古いPDF：{形: 字}（CID のフォント。字の番号から字が分かる）"""
+    from pdfminer.cmapdb import CMapDB
+    U = CMapDB.get_unicode_map('Adobe-Japan1', False).cid2unichr
+    r = pypdf.PdfReader(path); out = {}
+    for pg in r.pages:
+        res = pg.get('/Resources')
+        if not res or '/Font' not in res: continue
+        for v in res['/Font'].values():
+            f = v.get_object()
+            if f.get('/Subtype') != '/Type0': continue
+            d = f['/DescendantFonts'][0].get_object(); fd = d.get('/FontDescriptor')
+            ff = fd.get_object().get('/FontFile3') if fd else None
+            if ff is None: continue
+            try: top = cff_of(ff)
+            except Exception: continue
+            for g in top.charset:
+                if not g.startswith('cid'): continue
+                cid = int(g[3:])
+                ch = str(cid - 9872) if 9872 <= cid <= 9881 else U.get(cid)
+                if not ch: continue
+                try: s = shape_of(top.CharStrings[g])
+                except Exception: continue
+                if s: out.setdefault(s, ch)
+    return out
+
+
+def raster(shape, size=SZ):
+    """形を size×size の 0/1 に描く（字の枠 x -150〜1150・y -250〜1050。重なりは nonzero で塗る）"""
+    segs = []; cur = None; start = None
+    for op, pts in shape:
+        if op == 'moveTo': cur = start = pts[0]
+        elif op == 'lineTo': segs.append((cur, pts[0])); cur = pts[0]
+        elif op == 'curveTo':
+            p0, p1, p2, p3 = cur, pts[0], pts[1], pts[2]; prev = p0
+            for k in range(1, 9):
+                t = k / 8.0; mt = 1 - t
+                q = (mt ** 3 * p0[0] + 3 * mt * mt * t * p1[0] + 3 * mt * t * t * p2[0] + t ** 3 * p3[0],
+                     mt ** 3 * p0[1] + 3 * mt * mt * t * p1[1] + 3 * mt * t * t * p2[1] + t ** 3 * p3[1])
+                segs.append((prev, q)); prev = q
+            cur = p3
+        elif op == 'qCurveTo':
+            for p in pts: segs.append((cur, p)); cur = p
+        elif op in ('closePath', 'endPath'):
+            if cur is not None and start is not None and cur != start: segs.append((cur, start))
+            cur = start
+    img = np.zeros((size, size), np.float32)
+    if not segs: return img
+    S = np.array([[a[0], a[1], b[0], b[1]] for a, b in segs], float)
+    sc = size / 1300.0
+    x0 = (S[:, 0] + 150) * sc; y0 = (1050 - S[:, 1]) * sc; x1 = (S[:, 2] + 150) * sc; y1 = (1050 - S[:, 3]) * sc
+    yc = np.arange(size) + 0.5; xc = np.arange(size) + 0.5
+    lo = np.minimum(y0, y1)[:, None]; hi = np.maximum(y0, y1)[:, None]
+    cross = (yc[None, :] >= lo) & (yc[None, :] < hi) & (np.abs(y1 - y0)[:, None] > 1e-9)
+    dy = np.where(np.abs(y1 - y0) > 1e-9, y1 - y0, 1.0)
+    xi = x0[:, None] + (yc[None, :] - y0[:, None]) * ((x1 - x0) / dy)[:, None]
+    d = np.where(y1 > y0, 1, -1)[:, None] * cross
+    wind = ((xi[:, :, None] < xc[None, None, :]) * d[:, :, None]).sum(0)
+    img[wind != 0] = 1.0
+    return img
+
+
+# ---------------- pdfminer の手直し（切り抜き・字の読み替え） ----------------
+_saved = {}
+
+
+def _bbox(path, ctm):
+    pts = []
+    for seg in path:
+        xs = seg[1:]
+        for k in range(0, len(xs) - 1, 2): pts.append(apply_matrix_pt(ctm, (xs[k], xs[k + 1])))
+    if not pts: return None
+    return (min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts))
+
+
+def _inter(a, b):
+    if a is None: return b
+    if b is None: return a
+    return (max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3]))
+
+
+def patch(fn):
+    """fn(フォント名, 字の番号) → 字（None ならふつうに読む）。切り抜きの外の字は拾わない"""
+    unpatch()
+    I = pi.PDFPageInterpreter; A = cv.PDFLayoutAnalyzer
+    _saved.update(init_state=I.init_state, do_q=I.do_q, do_Q=I.do_Q, do_W=I.do_W, do_W_a=I.do_W_a, do_n=I.do_n, do_Do=I.do_Do,
+                  render_char=A.render_char, begin_page=A.begin_page, to_unichr=pf.PDFSimpleFont.to_unichr)
+
+    def init_state(self, ctm):
+        _saved['init_state'](self, ctm)
+        self._clip = getattr(self.device, '_clip', None); self._clips = []; self._wpend = False
+
+    def do_q(self):
+        self._clips.append(self._clip); return _saved['do_q'](self)
+
+    def do_Q(self):
+        if self._clips: self._clip = self._clips.pop()
+        self.device._clip = self._clip
+        return _saved['do_Q'](self)
+
+    def do_W(self): self._wpend = True
+
+    def do_W_a(self): self._wpend = True
+
+    def do_n(self):
+        if self._wpend:
+            self._clip = _inter(self._clip, _bbox(self.curpath, self.ctm)); self.device._clip = self._clip; self._wpend = False
+        return _saved['do_n'](self)
+
+    def do_Do(self, xobjid):
+        r = _saved['do_Do'](self, xobjid); self.device._clip = self._clip; return r
+
+    def render_char(self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate):
+        clip = getattr(self, '_clip', None)
+        n0 = len(self.cur_item._objs)
+        adv = _saved['render_char'](self, matrix, font, fontsize, scaling, rise, cid, ncs, graphicstate)
+        if clip is not None and len(self.cur_item._objs) > n0:
+            o = self.cur_item._objs[-1]; cx = (o.x0 + o.x1) / 2; cy = (o.y0 + o.y1) / 2
+            if not (clip[0] - 0.5 <= cx <= clip[2] + 0.5 and clip[1] - 0.5 <= cy <= clip[3] + 0.5): self.cur_item._objs.pop()
+        return adv
+
+    def begin_page(self, page, ctm):
+        self._clip = None; return _saved['begin_page'](self, page, ctm)
+
+    def to_unichr(self, cid):
+        name = str(getattr(self, 'fontname', '') or '')
+        if 'EdiF' in name:
+            um = getattr(self, 'unicode_map', None)      # 字の対応（ToUnicode）がちゃんとある字はそのまま。無い字は、エンコーディングの字（でたらめ）を使わない
+            if um is not None:
+                try:
+                    o = um.get_unichr(cid)
+                    if o and '\ufffd' not in o: return o
+                except KeyError: pass
+            ch = fn(name, cid)
+            if ch is not None: return ch
+        return _saved['to_unichr'](self, cid)
+
+    I.init_state = init_state; I.do_q = do_q; I.do_Q = do_Q; I.do_W = do_W; I.do_W_a = do_W_a; I.do_n = do_n; I.do_Do = do_Do
+    A.render_char = render_char; A.begin_page = begin_page; pf.PDFSimpleFont.to_unichr = to_unichr
+
+
+def unpatch():
+    if not _saved: return
+    I = pi.PDFPageInterpreter; A = cv.PDFLayoutAnalyzer
+    for k in ('init_state', 'do_q', 'do_Q', 'do_W', 'do_W_a', 'do_n', 'do_Do'): setattr(I, k, _saved[k])
+    A.render_char = _saved['render_char']; A.begin_page = _saved['begin_page']; pf.PDFSimpleFont.to_unichr = _saved['to_unichr']
+    _saved.clear()
+
+
+# ---------------- 突き合わせて覚える ----------------
+PUA0 = 0xF0000
+
+
+def blocks(path, shapes):
+    """ページの半分ごとの字（EdiF の字は「字の番号の印」（私用の字）にする）。返り値：[(字のリスト)], 印→(フォント名, 番号)"""
+    ids = {}; back = {}
+
+    def fn(name, cid):
+        if 'EdiF' not in name: return None
+        k = (name, cid)
+        if k not in ids:
+            ids[k] = len(ids); back[chr(PUA0 + ids[k])] = k
+        return chr(PUA0 + ids[k])
+    patch(fn)
+    try:
+        out = []
+        with pdfplumber.open(path) as pdf:
+            for p in pdf.pages:
+                W = p.width
+                for a, b in ((0, W / 2), (W / 2, W)):
+                    out.append([c for c in p.chars if a <= c['x0'] < b])
+        return out, back
+    finally:
+        unpatch()
+
+
+def is_pua(ch):
+    return len(ch) == 1 and ord(ch) >= PUA0
+
+
+def rows_of(chars, back, shapes):
+    """表の馬の行：[(top, {欄: [字...]})]（空白の字は除く）。xref も返す"""
+    if not chars: return [], None
+    L = parse.lines_of(chars)
+    blank = lambda c: (c['text'].strip() == '') or (is_pua(c['text']) and not shapes.get(back.get(c['text'])))
+    head = next((t for t, cs in L if '枠' in {c['text'] for c in cs}), None)      # 表の見出し（2〜4行に分かれる。ページの右半分には無い）
+    head = -1 if head is None else head + 9
+    x0 = min(c['x0'] for c in chars)
+    cand = []
+    for t, cs in L:
+        if t <= head: continue
+        cs2 = [c for c in cs if not blank(c)]
+        if len(cs2) < 6: continue
+        f = cs2[0]
+        if f['x0'] - x0 < 18 and (is_pua(f['text']) or f['text'].isdigit()): cand.append((t, f['x0'], cs2))
+    if not cand: return [], None
+    xref = sorted(x for _, x, _ in cand)[len(cand) // 2]
+
+    def horse_line(cs):      # 馬の行：性（1字）・齢・馬名・騎手の欄に字がある
+        n = collections.Counter()
+        for c in cs:
+            dx = c['x0'] - xref
+            for name, a, b in parse.COLS:
+                if a <= dx < b: n[name] += 1; break
+        return n['性'] == 1 and 1 <= n['齢'] <= 2 and n['馬名'] >= 2 and n['騎手'] >= 2
+    tops = [t for t, x, cs in cand if abs(x - xref) < 4 and horse_line(cs)]
+    rows = []
+    for i, t in enumerate(tops):
+        lo = t - 3.2; hi = min(tops[i + 1] - 3.2, t + 8) if i + 1 < len(tops) else t + 8
+        col = collections.defaultdict(list)
+        for c in chars:
+            if not (lo <= c['top'] < hi) or blank(c): continue
+            dx = c['x0'] - xref
+            for name, a, b in parse.COLS:
+                if a <= dx < b: col[name].append(c); break
+        rows.append((t, {k: [c['text'] for c in sorted(v, key=lambda c: (round(c['top'] / 3), c['x0']))] for k, v in col.items()}))
+    return rows, xref
+
+
+def ses_rows(store, name):
+    p = f'{store}/jra/ses/{name[:4]}/{name}.csv.gz'
+    if not os.path.exists(p): return None
+    import pandas as pd
+    S = pd.read_csv(p, dtype=str).fillna('')
+    S['_R'] = S['R'].astype(int)
+    S['_k'] = pd.to_numeric(S['着順'], errors='coerce').fillna(99)
+    return {r: g.sort_values('_k', kind='stable').to_dict('records') for r, g in S.groupby('_R')}
+
+
+def expected(h):
+    """レース結果のページの1頭から、PDFの欄に書いてあるはずの字（空白なし）"""
+    e = {}
+    if h['枠'].isdigit(): e['枠'] = str(int(h['枠']))
+    if h['馬番'].isdigit(): e['馬番'] = str(int(h['馬番']))
+    if h['馬名']: e['馬名'] = h['馬名']
+    if h['性齢'][:1] in '牡牝セ' and h['性齢'][1:].isdigit(): e['性'] = h['性齢'][:1]; e['齢'] = h['性齢'][1:]
+    j = re.sub(r'\s', '', h['騎手'])
+    if j and not re.search(parse.MARK, j): e['騎手'] = j
+    t = re.sub(r'\s', '', h['調教師'])
+    if t: e['調教師'] = t
+    if re.fullmatch(r'\d:\d\d\.\d|\d\d\.\d', h['タイム']): e['タイム'] = h['タイム']
+    if h['馬体重'].isdigit(): e['馬体重'] = h['馬体重']
+    if re.fullmatch(r'[+-]\d+', h['増減']): e['増減'] = h['増減']
+    return e
+
+
+def learn(path, store, name, shapes):
+    """PDFの表とレース結果のページを突き合わせて、{(フォント名, 番号): 字} と記録を返す"""
+    S = ses_rows(store, name)
+    if not S: return {}, {'エラー': 'レース結果のページ（jra/ses）がまだ無い'}
+    B, back = blocks(path, shapes)
+    votes = collections.defaultdict(collections.Counter)
+    used = 0; R = 0; nrow = 0; marks = []
+    for chars in B:
+        rows, xref = rows_of(chars, back, shapes)
+        if not rows: continue
+        R += 1
+        hs = S.get(R)
+        if not hs: continue
+        # 表の前の行（条件の行など）がまぎれることがあるので、馬名の長さが一番合う位置からとる
+        best = max(range(min(4, len(rows)) or 1), key=lambda o: sum(1 for (t, col), h in zip(rows[o:], hs) if len(col.get('馬名', [])) == len(h['馬名'])))
+        rows = rows[best:best + len(hs)]
+        ok = sum(1 for (t, col), h in zip(rows, hs) if len(col.get('馬名', [])) == len(h['馬名']))
+        if ok < 0.7 * len(hs): continue      # 行の並びが合わない
+        used += 1
+        for (t, col), h in zip(rows, hs):
+            nrow += 1
+            j = re.sub(r'\s', '', h['騎手'])
+            if re.search(parse.MARK, j): marks.append((col.get('騎手', []), j))
+            for k, s in expected(h).items():
+                toks = col.get(k, [])
+                if len(toks) != len(s): continue
+                if any((not is_pua(a)) and a != b for a, b in zip(toks, s)): continue
+                for a, b in zip(toks, s):
+                    if is_pua(a): votes[back[a]][b] += 1
+    def decide(votes):
+        tab = {}
+        for k, c in votes.items():
+            ch, n = c.most_common(1)[0]
+            if n >= 0.75 * sum(c.values()): tab[k] = ch
+        return tab
+    tab = decide(votes)
+    # 減量の印（▲△☆◇★）：名前の前か後ろにつく。読めている字と食い違わない並びが1つだけのとき、その並びで覚える（2回くり返す）
+    for _ in range(2):
+        add = collections.defaultdict(collections.Counter)
+        for toks, j in marks:
+            name = re.sub(parse.MARK, '', j); mk = ''.join(re.findall(parse.MARK, j))[:1]
+            if len(toks) != len(name) + 1 or not mk: continue
+
+            def fits(v):
+                for a, b in zip(toks, v):
+                    if not is_pua(a):
+                        if a != b: return False
+                    elif back[a] in tab and tab[back[a]] != b: return False
+                return True
+            vs = [v for v in (mk + name, name + mk) if fits(v)]
+            if len(vs) != 1: continue
+            for a, b in zip(toks, vs[0]):
+                if is_pua(a): add[back[a]][b] += 1
+        for k, c in add.items(): votes[k].update(c)
+        tab = decide(votes)
+    return tab, {'表のブロック': R, '使ったブロック': used, '行': nrow, '覚えた字': len(tab)}
+
+
+# ---------------- 字の表を作って読む ----------------
+def load_learned(store):
+    p = f'{store}/jra/glyph/learned.json'
+    return json.load(open(p, encoding='utf-8')) if os.path.exists(p) else {}
+
+
+def save_learned(store, d):
+    os.makedirs(f'{store}/jra/glyph', exist_ok=True)
+    json.dump(d, open(f'{store}/jra/glyph/learned.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
+
+
+def full_table(path, store, name):
+    """{(フォント名, 番号): 字} と記録。覚えた形（その日・前の日）→ 見本と比べる → 〓"""
+    shapes = edif_shapes(path)
+    tab, info = learn(path, store, name, shapes)
+    learned = load_learned(store)
+    refp = f'{store}/jra/glyph/ref.npz'
+    ref = np.load(refp) if os.path.exists(refp) else None
+    if ref is not None:
+        RV = ref['V'].astype(np.float32); RV /= np.maximum(np.linalg.norm(RV, axis=1, keepdims=True), 1e-6); RC = ref['chars']
+    today = collections.defaultdict(collections.Counter)      # その日に覚えた字を形で引けるようにする（同じ形の字が別のフォントにも入っている）
+    for k, ch in tab.items():
+        if shapes.get(k): today[hkey(shapes[k])][ch] += 1
+    today = {h: c.most_common(1)[0][0] for h, c in today.items() if len(c) == 1}
+    out = {}; src = collections.Counter(); cache = {}
+    for k, s in shapes.items():
+        if not s: out[k] = ' '; src['空白'] += 1; continue
+        if k in tab: out[k] = tab[k]; src['その日'] += 1; continue
+        h = hkey(s)
+        if h in today: out[k] = today[h]; src['その日（同じ形）'] += 1; continue
+        if h in learned: out[k] = learned[h]; src['前の日'] += 1; continue
+        if ref is not None:
+            if h not in cache:
+                v = raster(s).reshape(-1); v /= max(np.linalg.norm(v), 1e-6)
+                sim = RV @ v; o = np.argsort(-sim)[:6]
+                alt = [j for j in o[1:] if RC[j] != RC[o[0]]]
+                cache[h] = (str(RC[o[0]]), float(sim[o[0]]), float(sim[alt[0]]) if alt else 0.0)
+            ch, b1, b2 = cache[h]
+            if (b1 >= TH and b1 - b2 >= MARGIN) or (b1 >= TH2 and b1 - b2 >= MARGIN2): out[k] = ch; src['見本'] += 1; continue
+        out[k] = '〓'; src['読めない'] += 1
+    for k, ch in out.items():
+        if BLANK.search(ch): out[k] = '〓'
+    info['字の出どころ'] = dict(src)
+    return out, shapes, tab, info
+
+
+def fix_races(rs, S, store, info):
+    """形で読んだあとの手直し：日付はレース結果のページ、レースの条件は出馬表（読めない字が混じると条件を読み違えるため）。外国の騎手の頭の字の並び"""
+    import pandas as pd
+    nfix = collections.Counter()
+    card = None
+    for r in rs:
+        hs = S.get(r['R'])
+        if hs and hs[0].get('年月日') and r['年月日'] != hs[0]['年月日']: r['年月日'] = hs[0]['年月日']; nfix['日付'] += 1
+        if card is None:
+            p = f"{store}/jra/card/{r['年月日']}.csv.gz"
+            card = pd.read_csv(p, dtype=str).fillna('') if os.path.exists(p) else pd.DataFrame()
+        c = card[(card['場'] == r['場']) & (card['R'] == str(r['R']))] if len(card) else card
+        if len(c):
+            c = c.iloc[0]
+            for k in ('条件', '年齢', '重量', '格'):
+                if c[k] != '' and str(r.get(k, '')) != c[k]: r[k] = c[k]; nfix[k] += 1
+            if c['牝限'] in ('0', '1') and int(r.get('牝限') or 0) != int(c['牝限']): r['牝限'] = int(c['牝限']); nfix['牝限'] += 1
+            if not r.get('距離') and c['距離'].isdigit(): r['距離'] = int(c['距離']); nfix['距離'] += 1
+            if not r.get('芝ダ') and c['芝ダ']: r['芝ダ'] = c['芝ダ']; nfix['芝ダ'] += 1
+        for h in r['馬']:
+            j = re.sub(r'^\.([^A-Z.]+?)([A-Z])(?=\(|$)', r'\2.\1', h['騎手'])      # 「.マーカンドT(英)」→「T.マーカンド(英)」
+            if j != h['騎手']: h['騎手'] = j; nfix['騎手の並び'] += 1
+    info['手直し'] = dict(nfix)
+
+
+def parse_pdf(path, store, name):
+    """形で読む。返り値：(レースのリスト, 記録)。レース結果のページと合わないときはレースを返さない"""
+    tab, shapes, learned_today, info = full_table(path, store, name)
+    patch(lambda n, cid: (tab.get((n, cid), '〓') if 'EdiF' in n else None))
+    try:
+        rs = parse.parse_pdf(path)
+    finally:
+        unpatch()
+    S = ses_rows(store, name) or {}
+    fix_races(rs, S, store, info)
+    n = ok_name = ok_rank = 0
+    for r in rs:
+        by = {int(h['馬番']): h for h in S.get(r['R'], []) if h['馬番'].isdigit()}
+        for h in r['馬']:
+            s = by.get(h['馬番'])
+            if s is None: continue
+            n += 1
+            ok_name += (parse.z2h(h['馬名']) == parse.z2h(s['馬名']))
+            k = s['着順']
+            ok_rank += ((h['着順'] is None and not k.isdigit()) or (k.isdigit() and h['着順'] == int(k)))
+    info.update(レース=len(rs), 結果のページのレース=len(S), 比べた馬=n,
+                馬名が合う=round(ok_name / n, 4) if n else 0, 着順が合う=round(ok_rank / n, 4) if n else 0)
+    good = bool(rs) and len(rs) == len(S) and n >= 0.9 * sum(len(v) for v in S.values()) and ok_name >= 0.97 * n and ok_rank >= 0.97 * n
+    info['使える'] = good
+    if good:      # 覚えた形を足す（その日に突き合わせで決めた字だけ）
+        learned = load_learned(store)
+        for k, ch in learned_today.items():
+            s = shapes.get(k)
+            if s: learned.setdefault(hkey(s), ch)
+        save_learned(store, learned)
+        info['覚えた形（全部）'] = len(learned)
+    return (rs if good else []), info
+
+
+def main():
+    cmd, store = sys.argv[1], sys.argv[2]
+    if cmd == 'ref':
+        d = {}
+        for p in sys.argv[3:]:
+            try: d.update({s: c for s, c in cid_shapes(p).items() if s not in d})
+            except Exception as e: print('読めない', p, repr(e)[:80])
+        chars = list(d.values()); V = np.stack([raster(s).reshape(-1) for s in d]).astype(np.uint8)
+        os.makedirs(f'{store}/jra/glyph', exist_ok=True)
+        np.savez_compressed(f'{store}/jra/glyph/ref.npz', chars=np.array(chars), V=V)
+        print('見本の形', len(chars), '字の種類', len(set(chars)))
+    elif cmd == 'test':
+        path = sys.argv[3]; name = os.path.basename(path)[:-4]
+        rs, info = parse_pdf(path, store, name)
+        print(json.dumps(info, ensure_ascii=False))
+        for r in rs[:2]:
+            print(r['年月日'], r['場'], r['R'], r['芝ダ'], r['距離'], r['天候'], r['馬場'], r['頭数'], len(r['馬']), r['払戻'], r['角'], r['ラップ'])
+            for h in r['馬'][:3]: print('   ', h)
+
+
+if __name__ == '__main__':
+    main()
