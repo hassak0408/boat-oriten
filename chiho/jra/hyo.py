@@ -2,6 +2,7 @@
 - 1レースの最初のページにある 単勝・複勝・枠連・馬連・馬単・ワイド を読む（3連複・3連単は次のページにまたがるので読まない）。
 - 馬番の丸数字はレースごとに字の番号が変わるので、単勝の並び（馬番の順）から、字の番号→馬番を作る。
 - 当たりの組は一覧で「★★★★」になり、票数は「的中」のところに書いてある。
+- 2026年12月12日の分から字の対応が壊れたので、ふつうに読めないときは字の形で読む（glyph.py。成績表の1着と単勝の当たりで確かめる）。
 使い方：python hyo.py STORE 年 [年 ...]（一覧のページから新しい発売票数のPDFを落として STORE/jra/hyo/年/ に置く）
         python hyo.py --test PDF（読めるか確かめるだけ）"""
 import os, re, sys, csv, gzip, json, time, tempfile
@@ -67,6 +68,41 @@ def parse_pdf(path):
     return races
 
 
+def parse_pdf_shapes(path, store):
+    """字の対応が壊れたPDF（2026年12月12日〜）：字の形で読む（glyph.py。覚えた形と見本だけ）。
+    成績表（jra/data）の1着の馬番と、単勝の当たりの組が9割以上のレースで合うときだけ使う"""
+    import glob, pandas as pd
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import glyph
+    tab, src = glyph.simple_table(path, store)
+    glyph.patch(lambda n, cid: tab.get((n, cid), '〓') if 'EdiF' in n else None)
+    try:
+        races = []
+        with pdfplumber.open(path) as pdf:
+            for p in pdf.pages:
+                t = re.sub(r'（(\d)-(\d)）', r'（\1−\2）', dec(p.extract_text() or ''))      # 枠連の組の「−」が「-」で読める
+                r = parse_page(t)
+                if r: races.append(r)
+    finally:
+        glyph.unpatch()
+    info = {'字の出どころ': src, 'レース': len(races)}
+    if not races: return [], info
+    ymd = races[0]['年月日']; place = races[0]['場']
+    win = {}
+    for f in glob.glob(f'{store}/jra/data/{ymd[:4]}/*_horses.csv.gz'):
+        H = pd.read_csv(f, dtype=str, usecols=['年月日', '場', 'R', '馬番', '着順'])
+        H = H[(H['年月日'] == ymd) & (H['場'] == place) & (H['着順'] == '1')]
+        for r_, u in zip(H['R'], H['馬番']): win.setdefault(int(r_), set()).add(u)
+    ok = 0
+    for r in races:
+        hit = {x['組'] for x in r['票'] if x['券'] == '単勝' and x['的中']}
+        ok += bool(hit) and hit <= win.get(r['R'], set())
+    info.update(成績表のレース=len(win), 単勝の当たりが合う=ok)
+    good = bool(win) and ok >= 0.9 * len(races)
+    info['使える'] = good
+    return (races if good else []), info
+
+
 HC = ['年月日', '場', 'R', '券', '組', '票数', '計', '的中']
 
 
@@ -97,17 +133,24 @@ def main():
         r = dl.get(f'{dl.BASE}/datafile/seiseki/report/{y}.html')
         if r is None or r.status_code != 200: print(y, '一覧を読めない', flush=True); continue
         names = sorted(set(re.findall(r'(%s\d{4}-hyo-[a-z]+)\.pdf' % y, r.text)))
-        print(y, '発売票数のPDF', len(names), 'うち済み', sum(1 for n in names if idx.get(n, {}).get('済')), flush=True)
+        print(y, '発売票数のPDF', len(names), 'うち済み', sum(1 for n in names if idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0), flush=True)
+        done = lambda n: idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0      # レースが0の日（読み取れなかった日）は済みにしない
         for name in names:
-            if idx.get(name, {}).get('済'): continue
+            if done(name): continue
             p = dl.get(f'{dl.BASE}/datafile/seiseki/report/{y}/{name}.pdf')
             if p is None or p.status_code != 200 or p.content[:4] != b'%PDF':
                 idx[name] = {'済': False, 'エラー': f'読めない {getattr(p, "status_code", None)}'}; continue
             d = tempfile.mkdtemp(); path = os.path.join(d, name + '.pdf')
             try:
-                open(path, 'wb').write(p.content); rs = parse_pdf(path)
-                write(f'{out}/{name}.csv.gz', rs)
-                idx[name] = {'済': True, 'レース': len(rs), '行': sum(len(x['票']) for x in rs)}
+                open(path, 'wb').write(p.content); rs = parse_pdf(path); shp = None
+                if not rs:      # 字の対応が壊れたPDF：字の形で読む
+                    rs, shp = parse_pdf_shapes(path, store)
+                    print(name, '形で読む', json.dumps(shp, ensure_ascii=False), flush=True)
+                if not rs:
+                    idx[name] = {'済': False, 'エラー': 'レースを1つも読めない', **({'形で読んだ': shp} if shp else {})}
+                else:
+                    write(f'{out}/{name}.csv.gz', rs)
+                    idx[name] = {'済': True, 'レース': len(rs), '行': sum(len(x['票']) for x in rs), **({'形で読んだ': shp} if shp else {})}
                 print(name, 'レース', len(rs), flush=True)
             except Exception as e:
                 idx[name] = {'済': False, 'エラー': repr(e)[:200]}

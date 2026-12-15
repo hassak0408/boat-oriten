@@ -394,6 +394,40 @@ def save_learned(store, d):
     json.dump(d, open(f'{store}/jra/glyph/learned.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=0, sort_keys=True)
 
 
+def ref_matcher(store):
+    """形 → 見本の字（よく似ているときだけ。ほかは None）"""
+    refp = f'{store}/jra/glyph/ref.npz'
+    if not os.path.exists(refp): return lambda s: None
+    ref = np.load(refp); RV = ref['V'].astype(np.float32); RV /= np.maximum(np.linalg.norm(RV, axis=1, keepdims=True), 1e-6); RC = ref['chars']
+    cache = {}
+
+    def f(s):
+        h = hkey(s)
+        if h not in cache:
+            v = raster(s).reshape(-1); v /= max(np.linalg.norm(v), 1e-6)
+            sim = RV @ v; o = np.argsort(-sim)[:6]
+            alt = [j for j in o[1:] if RC[j] != RC[o[0]]]
+            b1 = float(sim[o[0]]); b2 = float(sim[alt[0]]) if alt else 0.0
+            cache[h] = str(RC[o[0]]) if ((b1 >= TH and b1 - b2 >= MARGIN) or (b1 >= TH2 and b1 - b2 >= MARGIN2)) else None
+        return cache[h]
+    return f
+
+
+def simple_table(path, store):
+    """突き合わせる表の無いPDF（発売票数など）：覚えた形・見本だけで {(フォント名, 番号): 字}。
+    読めない字・丸数字は1つずつちがう (cid:N)（N は 100000 から）にする（hyo.py が丸数字の馬番を単勝の並びから決めるため）"""
+    shapes = edif_shapes(path); learned = load_learned(store); rm = ref_matcher(store)
+    out = {}; n = 0; src = collections.Counter()
+    for k, s in shapes.items():
+        if not s: out[k] = ' '; continue
+        ch = learned.get(hkey(s)); src['前の日' if ch else '見本'] += 1
+        if ch is None: ch = rm(s)
+        if ch is None or BLANK.search(ch):
+            ch = f'(cid:{100000 + n})'; n += 1; src['読めない・丸数字'] += 1
+        out[k] = ch
+    return out, dict(src)
+
+
 def full_table(path, store, name):
     """{(フォント名, 番号): 字} と記録。覚えた形（その日・前の日）→ 見本と比べる → 〓"""
     shapes = edif_shapes(path)
