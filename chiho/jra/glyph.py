@@ -420,8 +420,11 @@ def simple_table(path, store):
     out = {}; n = 0; src = collections.Counter()
     for k, s in shapes.items():
         if not s: out[k] = ' '; continue
-        ch = learned.get(hkey(s)); src['前の日' if ch else '見本'] += 1
-        if ch is None: ch = rm(s)
+        ch = learned.get(hkey(s))
+        if ch is not None: src['前の日'] += 1
+        else:
+            ch = rm(s)
+            if ch is not None: src['見本'] += 1
         if ch is None or BLANK.search(ch):
             ch = f'(cid:{100000 + n})'; n += 1; src['読めない・丸数字'] += 1
         out[k] = ch
