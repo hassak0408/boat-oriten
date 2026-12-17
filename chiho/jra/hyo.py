@@ -17,7 +17,7 @@ def dec(t):
 
 
 def parse_page(t):
-    m = re.search(r'(\d{4})年 第(\d+)回(\S+?)競馬第(\d+)日 （(\d+)月(\d+)日 \S+?）\s*第(\d+)競走', t)
+    m = re.search(r'(\d{4})年 第(\d+)回(\S+?)競馬第(\d+)日 （(\d+)月(\d+)日\s*\S+?\s*）\s*第(\d+)競走', t)
     if not m or '単勝票数' not in t: return None
     y, kai, place, nichi, mon, day, rno = m.groups()
     race = dict(年月日=f'{int(y):04d}{int(mon):02d}{int(day):02d}', 場=place, R=int(rno), 回=int(kai), 日目=int(nichi))
