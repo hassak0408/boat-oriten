@@ -77,7 +77,7 @@ def parse_des(page, ymd):
             age = cell(r, 'age'); sm = re.match(r'(牡|牝|セ)(\d+)', age)
             jk = re.search(r'<td class="jockey">(.*?)</td>', r, re.S); jt = jk.group(1) if jk else ''
             mark = ''.join(re.findall(r'class="mark jockey">([^<]*)<', jt))
-            wt = re.search(r'([\d.]+)', cell(r, 'weight'))
+            wt = re.search(r'(\d+(?:\.\d+)?)', cell(r, 'weight'))      # 数字の無い「.」だけを拾わない（12/20 朝、斤量の欄が「.」だけで止まった）
             st = next((s for s in ('出走取消', '競走除外', '取消', '除外') if s in text(r)), '')
             hs.append(dict(枠=int(wk.group(1)) if wk else None, 馬番=int(num), 馬ID=hm.group(1) if hm else '', 馬名=text(hm.group(2)) if hm else '',
                            性=sm.group(1) if sm else '', 齢=int(sm.group(2)) if sm else None, 斤量=float(wt.group(1)) if wt else None,
