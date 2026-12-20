@@ -374,6 +374,7 @@ if T:
 else: lines.append('  まだ無い')
 # 7) WD9：地方のワイドを、AI・ワイドのオッズ・3連複のオッズを合わせた見込みで見る（検証計画 E4。重みは 10/25〜11/11 の167レースで決めて固定。11/18〜）
 WD9 = dict(c=0.4509, ai=0.4785, ww=0.1531, w3=0.5749); WD9_FROM = '20261118'; T9 = []
+WD12_FROM = '20261201'; T12 = []   # WD12：AI無し。3連複から見たワイドの見込み10%以上の組の値打ち（検証計画 WD11・WD12。12/1〜）
 for d in sorted(glob.glob(f'{store}/data/daily/2*')):
     day = os.path.basename(d); op = f'{d}/odds_snap.csv.gz'
     if day < WD9_FROM or not os.path.exists(op): continue
@@ -398,11 +399,22 @@ for d in sorted(glob.glob(f'{store}/data/daily/2*')):
             if a1 not in pos or a2 not in pos or pr not in w3: continue
             ai = float(np.interp(M[pos[a1], pos[a2]], WCAL['地方']['見込み'], WCAL['地方']['直した見込み']))
             bb = 1 / (1 + np.exp(-(WD9['c'] + WD9['ai'] * L(ai) + WD9['ww'] * L(ww) + WD9['w3'] * L(w3[pr])))); T9.append((day, f'{pl}{rno}', bb, o, res['W'].get(pr, 0)))
+            if day >= WD12_FROM and w3[pr] >= 0.10: T12.append((day, f'{pl}{rno}', w3[pr], o, res['W'].get(pr, 0)))
 lines.append('【地方】WD9：AI・ワイドのオッズ・3連複のオッズを合わせた見込みの値打ち別のワイド（11/18〜。1,000レースで判断）')
 if T9:
     T9 = pd.DataFrame(T9, columns=['日', 'レース', 'b', 'o', '払戻']); T9['v'] = T9['b'] * T9['o']; T9['帯'] = pd.cut(T9['v'], [0, .7, .8, .9, 1.0, 1.1, 99], labels=['0.7未満', '0.7〜0.8', '0.8〜0.9', '0.9〜1.0', '1.0〜1.1', '1.1以上'], right=False)
     lines.append(f"  {T9['日'].nunique()}日・{T9.groupby(['日', 'レース']).ngroups}レース・{len(T9)}組")
     for b, g in T9.groupby('帯', observed=True): lines.append(f"  値打ち {b}：{len(g)}点・合わせた見込み {g['b'].mean() * 100:.1f}%・的中 {(g['払戻'] > 0).mean() * 100:.1f}%・回収 {g['払戻'].mean():.1f}%")
+else: lines.append('  まだ無い')
+lines.append('【地方】WD12：AI無し。3連複から見て来る見込み10%以上の組で、ワイドだけ安く売られている組（値打ち＝3連複から見た見込み×ワイドの下のオッズ。12/1〜。値打ち0.9以上が1,000点で判断）')
+if T12:
+    T12 = pd.DataFrame(T12, columns=['日', 'レース', 'b', 'o', '払戻']); T12['v'] = T12['b'] * T12['o']
+    lines.append(f"  {T12['日'].nunique()}日・{T12.groupby(['日', 'レース']).ngroups}レース・{len(T12)}組")
+    for nm, g in (('0.8〜0.9', T12[(T12['v'] >= .8) & (T12['v'] < .9)]), ('0.9以上（判断の所）', T12[T12['v'] >= .9])):
+        if not len(g): lines.append(f'  値打ち {nm}：まだ無い'); continue
+        du, ix = np.unique(g['日'].to_numpy(), return_inverse=True); Wb = np.random.default_rng(12).poisson(1.0, (2000, len(du))).astype(float)
+        bs = (Wb @ np.bincount(ix, g['払戻'].to_numpy(float), len(du))) / np.maximum(Wb @ np.bincount(ix, None, len(du)), 1e-9)
+        lines.append(f"  値打ち {nm}：{len(g)}点・見込み {g['b'].mean() * 100:.1f}%・的中 {(g['払戻'] > 0).mean() * 100:.1f}%・払戻の割合 {g['払戻'].mean():.1f}%（95%幅 {np.percentile(bs, 2.5):.0f}〜{np.percentile(bs, 97.5):.0f}）")
 else: lines.append('  まだ無い')
 lines.append('')
 # 8) E1：地方の当日の馬体重の増減と単勝の戻り（検証計画 E1。11/18〜）
