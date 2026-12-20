@@ -1,0 +1,74 @@
+# q12 の朝の目覚まし（2026-12-14 週の見直しで追加）。GitHub の予約（cron）が何時間も遅れ、公式の直前情報の記録（q12-before）が夜にしか動かない日が続いた
+#   （12/11・12/12 は締切のあとに動き始めて pv が0件、12/13 も19時から）。版16（乱数9本）の記録の答え合わせに要るので、chiho-wake と同じ形で
+#   予約に頼らず、この仕事が自分で眠って、日本時間 7:50 に q12-record（前の日までの記録）・q12-snap（締切前のオッズ）・q12-before（直前情報）を動かす。
+#   1回は5時間20分まで眠る。起きる時刻がそれより先なら、眠ったあと自分を動かし直す（鎖）。動かしたら、次の日の 7:50 を起きる時刻にして自分を動かす。
+#   予約（cron）で動き出したのが 7:50〜19:30 の間なら（遅れて動き出した日）、待たずにすぐ動かしてから次の日へつなぐ。19:30 より後なら次の日の 7:50 を待つ。
+#   それぞれの予約（cron）も残してある。同じ仕事が重なっても、q12-before・q12-snap は1本ずつしか動かない（concurrency）。
+#   試し：dry=yes なら何も動かさず、何をするかを書いて、1分後に dry=stop で自分を1回だけ動かす（自分を動かせるかの確かめ）。
+name: q12-wake
+on:
+  schedule:
+    - cron: '50 14 * * *'
+  workflow_dispatch:
+    inputs:
+      at:
+        description: '起きる時刻（日本時間 YYYYMMDDHHMM）。空なら次の 7:50'
+        required: false
+        default: ''
+      dry:
+        description: 'yes なら試し（何も動かさない）'
+        required: false
+        default: ''
+permissions:
+  actions: write
+  contents: read
+concurrency:
+  group: q12-wake
+  cancel-in-progress: false
+jobs:
+  wake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: 眠って、時刻になったら q12 の朝の仕事を動かす
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          AT: ${{ github.event.inputs.at }}
+          DRY: ${{ github.event.inputs.dry }}
+        run: |
+          set -e
+          if [ "$DRY" = "stop" ]; then echo "（試し）自分を動かせた。ここで終わる"; exit 0; fi
+          now=$(date +%s)
+          today=$(TZ=Asia/Tokyo date +%Y-%m-%d)
+          if [ -z "$AT" ]; then
+            t=$(TZ=Asia/Tokyo date -d "$today 07:50" +%s)
+            late=$(TZ=Asia/Tokyo date -d "$today 19:30" +%s)
+            if [ "$now" -ge "$t" ] && [ "$now" -lt "$late" ]; then t=$now; echo "遅れて動き出した（$(TZ=Asia/Tokyo date +%H:%M)）ので、すぐ動かす"; fi
+            [ "$t" -lt "$now" ] && t=$(( t + 86400 ))
+          else
+            t=$(TZ=Asia/Tokyo date -d "${AT:0:4}-${AT:4:2}-${AT:6:2} ${AT:8:2}:${AT:10:2}" +%s)
+          fi
+          AT=$(TZ=Asia/Tokyo date -d "@$t" +%Y%m%d%H%M)
+          left=$(( t - now ))
+          echo "起きる時刻 $AT（日本時間）。あと $(( left / 60 )) 分"
+          MAX=$(( 320 * 60 ))
+          if [ "$left" -gt "$MAX" ]; then
+            sleep "$MAX"
+            gh workflow run q12-wake.yml -R "$REPO" -f at="$AT" -f dry="$DRY"
+            echo "まだ早いので、自分を動かし直した（起きる時刻 $AT）"
+            exit 0
+          fi
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          NEXT=$(TZ=Asia/Tokyo date -d "$(TZ=Asia/Tokyo date -d "@$t" +%Y-%m-%d) 07:50 tomorrow" +%Y%m%d%H%M)
+          if [ "$DRY" = "yes" ]; then
+            echo "（試し）ここで q12-record・q12-snap・q12-before を動かす。次の起きる時刻は $NEXT"
+            sleep 60
+            gh workflow run q12-wake.yml -R "$REPO" -f dry=stop
+            exit 0
+          fi
+          gh workflow run q12.yml -R "$REPO" && echo "q12-record を動かした" || echo "q12-record を動かせなかった"
+          gh workflow run q12snap.yml -R "$REPO" && echo "q12-snap を動かした" || echo "q12-snap を動かせなかった"
+          gh workflow run q12before.yml -R "$REPO" -f mode=log && echo "q12-before を動かした" || echo "q12-before を動かせなかった"
+          gh workflow run q12-wake.yml -R "$REPO" -f at="$NEXT"
+          echo "次の起きる時刻 $NEXT"

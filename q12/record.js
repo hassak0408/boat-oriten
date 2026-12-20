@@ -401,17 +401,31 @@ function topU(R, end, CADO, PV, KYU, CAND) {   // summary.md のいちばん上�
     const mk = s => s.tier === 2 ? '★★' : s.tier === 1 ? '★' : (s.absent12 ? '欠場' : '');
     for (let d = process.env.Q12_PV_START || '2026-10-25'; d <= end; d = addDays(d, 1)) {   // Q12_PV_START は確かめ用
       if (done.has(d)) continue;
-      const f = path.join(DIR, 'before', `pv_${d.replace(/-/g, '')}.jsonl`); if (!fs.existsSync(f)) continue;
+      const f = path.join(DIR, 'before', `pv_${d.replace(/-/g, '')}.jsonl`), hasF = fs.existsSync(f), is9 = !!(S9 && d >= S9);
+      if (!hasF && !is9) continue;
       const J = await loadDay(d); if (!J) continue;
-      const S = (J.programs || {}).stadiums || {}, rows = [];
-      for (const line of fs.readFileSync(f, 'utf8').split('\n').filter(x => x)) {
-        let o; try { o = JSON.parse(line); } catch (e) { continue; }
-        const r = ((S[String(o.v)] || {}).races || {})[String(o.rno)]; if (!r) continue;
-        const ro = Object.assign({}, r, { preview: o.preview });
-        const [ma, mb, mc] = (S9 && d >= S9) ? nine() : [MA, MB, MC];
-        const a = Q12.score(ma, ro, null), b = Q12.score(mb, ro, PMh), c = Q12.score(mc, ro, null); if (!a || !b || !c) continue;
+      const S = (J.programs || {}).stadiums || {}, rows = [], seen = new Set();
+      const [ma, mb, mc] = is9 ? nine() : [MA, MB, MC];
+      const add = (r, ro) => {
+        const a = Q12.score(ma, ro, null), b = Q12.score(mb, ro, PMh), c = Q12.score(mc, ro, null); if (!a || !b || !c) return false;
         const oc = outcome(r, c12) || ['中止', 0];
         rows.push([d, r.stadium_number, VN[r.stadium_number] || '', r.race_number, String(r.closed_at || '').slice(11, 16), mk(a), a.ratio[1].toFixed(4), mk(b), b.ratio[1].toFixed(4), mk(c), c.ratio[1].toFixed(4), b.hitp.toFixed(4), oc[0], oc[1]].join(','));
+        return true;
+      };
+      if (hasF) for (const line of fs.readFileSync(f, 'utf8').split('\n').filter(x => x)) {
+        let o; try { o = JSON.parse(line); } catch (e) { continue; }
+        const r = ((S[String(o.v)] || {}).races || {})[String(o.rno)]; if (!r) continue;
+        if (add(r, Object.assign({}, r, { preview: o.preview }))) seen.add(String(o.v) + '|' + String(o.rno));
+      }
+      // 版16の日（Q12_SEED9_FROM から）：公式の preview が取れなかったレース（12/11〜13 は GitHub の予約が何時間も遅れて q12-before が夜にしか動かなかった）は、
+      // v1 の preview（締切のあとに出そろったもの）で、通知と同じ9本の機械の印を出す。そうしないと、その日の買った分が3本の機械の印（record_*.csv）で数えられてしまう
+      if (is9) {
+        let nv = 0;
+        for (const Sx of Object.values(S)) for (const r of Object.values(Sx.races || {})) {
+          if (!r.preview || seen.has(String(r.stadium_number) + '|' + String(r.race_number))) continue;
+          if (add(r, r)) nv++;
+        }
+        if (nv) console.log('公式の preview が無いレースを v1 の preview で（版16の9本）', d, nv);
       }
       if (!rows.length) continue;
       const g = path.join(DIR, `record_pv_${d.slice(0, 4)}.csv`);
