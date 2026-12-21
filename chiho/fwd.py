@@ -516,6 +516,24 @@ for k, r in PK['地方'].items():
 lines.append('【地方】FV6：不安な1番人気（窓口の1番人気の f が −0.285 以下）のレースの、来やすい型（1番人気を除く）の単勝（12/3〜。300点で判断。数えるだけ）')
 lines.append(f"  不安な1番人気のレース {F6n}・{len(F6)}点・1着 {sum(1 for _, y in F6 if y > 0)}・払戻 {sum(y for _, y in F6):,.0f}円・回収 {pct(sum(y for _, y in F6) / 100, len(F6))}" if F6 else f'  不安な1番人気のレース {F6n}・まだ無い')
 lines.append('')
+# TR1：ページの試し（5場、指数の上位3頭で f ≤ −0.285 の「1番人気なら不安」の馬が窓口で1番人気になったレースの、来やすい型の単勝。12/21〜。数だけ）
+T1 = []; T1n = 0
+for k, r in PK['地方'].items():
+    if k[0] < '20261221' or k not in RES['地方']: continue
+    res = RES['地方'][k]; fin = res['fin']; sw = snap_last('地方', k[0]).get((k[1], k[2]), {})
+    fv = [b for b, v in sw.items() if v[1] == 1]
+    if len(fv) != 1: continue
+    t3 = [h['馬番'] for h in sorted(r['馬'], key=lambda h: (-h['指数'], -(h.get('p1') or h.get('一着', 0) / 100)))[:3]]
+    fh = next((h for h in r['馬'] if h['馬番'] == fv[0]), None)
+    if fh is None or fv[0] not in t3 or fh.get('f') is None or fh['f'] > -0.285: continue
+    T1n += 1
+    for h in r['馬']:
+        b = h['馬番']
+        if b != fv[0] and (h.get('f') if h.get('f') is not None else -9) >= 0.2964 and b in sw and fin.get(b) == fin.get(b):
+            T1.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
+lines.append('【地方】TR1：ページの試し「1番人気なら不安」（印の馬が窓口で1番人気になったレースの、来やすい型の単勝。12/21〜。数だけ）')
+lines.append(f"  当たったレース {T1n}・{len(T1)}点・1着 {sum(1 for _, y in T1 if y > 0)}・払戻 {sum(y for _, y in T1):,.0f}円・回収 {pct(sum(y for _, y in T1) / 100, len(T1))}" if T1 else f'  当たったレース {T1n}・まだ無い')
+lines.append('')
 # FV8：地方すべての場の不安な1番人気のレースの、来やすい型（1番人気を除く）の単勝（検証計画 FV8。5場 12/3〜・外の場 12/10〜。300点で判断）
 FV8_TH = {'5場': -0.285, '名古屋': -0.346, '金沢': -0.346, '佐賀': -0.344, '高知': -0.344, '門別': -0.283, '大井': -0.304, '川崎': -0.304, '船橋': -0.304, '浦和': -0.304}
 def snap_other(day):
