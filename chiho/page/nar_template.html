@@ -10,17 +10,20 @@
   --bg: #f3f5f1; --card: #ffffff; --ink: #18211d; --muted: #5b6862; --line: #dce3de;
   --turf: #2a6e4c; --turf-soft: #dcebe2; --dirt: #8b5a2b; --dirt-soft: #f1e4d6;
   --flag: #a3570f; --flag-soft: #fbe9d2; --bar: #2a6e4c; --bar-bg: #e7ece8; --past: 0.45;
+  --star: #8a5a00; --star-line: #d99a00; --star-soft: #fff4d6; --warn: #a93226; --warn-soft: #fdeaea;
   --f-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
   --f-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0f1512; --card: #17201b; --ink: #e4ebe7; --muted: #98a69f; --line: #26322c;
   --turf: #6cc796; --turf-soft: #1d3428; --dirt: #d9a26b; --dirt-soft: #3a2a1b;
-  --flag: #f0b062; --flag-soft: #3a2a14; --bar: #57b583; --bar-bg: #222d27; color-scheme: dark } }
+  --flag: #f0b062; --flag-soft: #3a2a14; --bar: #57b583; --bar-bg: #222d27;
+  --star: #f2c14e; --star-line: #b8860b; --star-soft: #3a2f12; --warn: #ff8f80; --warn-soft: #3d1f1b; color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0f1512; --card: #17201b; --ink: #e4ebe7; --muted: #98a69f; --line: #26322c;
   --turf: #6cc796; --turf-soft: #1d3428; --dirt: #d9a26b; --dirt-soft: #3a2a1b;
-  --flag: #f0b062; --flag-soft: #3a2a14; --bar: #57b583; --bar-bg: #222d27; color-scheme: dark }
+  --flag: #f0b062; --flag-soft: #3a2a14; --bar: #57b583; --bar-bg: #222d27;
+  --star: #f2c14e; --star-line: #b8860b; --star-soft: #3a2f12; --warn: #ff8f80; --warn-soft: #3d1f1b; color-scheme: dark }
 * { box-sizing: border-box }
 body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5;
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 96px }
@@ -126,9 +129,11 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .tag.flag { background: var(--flag-soft); border-color: var(--flag); color: var(--flag); font-weight: 700 }
 .tag.up { background: var(--turf-soft); border-color: var(--turf); color: var(--turf); font-weight: 700 }
 .tag.down { border-style: dashed }
-.tag.star { background: #fff4d6; border-color: #d99a00; color: #8a5a00; font-weight: 700 }
-.tag.fu { background: #fdeaea; border-color: #c0392b; color: #922b21; font-weight: 700 }
-.funote { margin: 2px 0 6px; padding: 4px 8px; border-left: 3px solid #c0392b; background: #fdf3f2; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere }
+.tag.star { background: var(--star-soft); border-color: var(--star-line); color: var(--star); font-weight: 700 }
+.tag.fu { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); font-weight: 700 }
+.funote { margin: 0; padding: 6px 12px; border-left: 3px solid var(--warn); border-bottom: 1px solid var(--line); background: var(--warn-soft); color: var(--ink); font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere }
+.funote b { color: var(--warn) }
+.funote .bet { font-family: var(--f-num) }
 .pairs { padding: 8px 12px 10px; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px }
 .pairs b { font-family: var(--f-num); color: var(--ink); font-weight: 600 }
 .empty { color: var(--muted); padding: 20px 4px }
