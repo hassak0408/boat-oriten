@@ -499,6 +499,23 @@ for k, r in PK['地方'].items():
 lines.append('【地方】SN7：★（かなり来やすい型×窓口で4〜6番人気）の単勝（12/10〜。300回で78%を下回ったらやめる線）')
 lines.append(f"  {len(S7)}回・1着 {sum(1 for _, y in S7 if y > 0)}・払戻 {sum(y for _, y in S7):,.0f}円・回収 {pct(sum(y for _, y in S7) / 100, len(S7))}" if S7 else '  まだ無い')
 lines.append('')
+# FV6：地方の不安な1番人気（窓口の1番人気の f ≤ −0.285）のレースの、来やすい型（かなり含む、1番人気を除く）の単勝（検証計画 FV6。12/3〜。300点で判断）
+F6 = []; F6n = 0
+for k, r in PK['地方'].items():
+    if k[0] < '20261203' or k not in RES['地方']: continue
+    res = RES['地方'][k]; fin = res['fin']; sw = snap_last('地方', k[0]).get((k[1], k[2]), {})
+    fv = [b for b, v in sw.items() if v[1] == 1]
+    if len(fv) != 1: continue
+    fh = next((h for h in r['馬'] if h['馬番'] == fv[0]), None)
+    if fh is None or fh.get('f') is None or fh['f'] > -0.285: continue
+    F6n += 1
+    for h in r['馬']:
+        b = h['馬番']
+        if b != fv[0] and (h.get('f') if h.get('f') is not None else -9) >= 0.2964 and b in sw and fin.get(b) == fin.get(b):
+            F6.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
+lines.append('【地方】FV6：不安な1番人気（窓口の1番人気の f が −0.285 以下）のレースの、来やすい型（1番人気を除く）の単勝（12/3〜。300点で判断。数えるだけ）')
+lines.append(f"  不安な1番人気のレース {F6n}・{len(F6)}点・1着 {sum(1 for _, y in F6 if y > 0)}・払戻 {sum(y for _, y in F6):,.0f}円・回収 {pct(sum(y for _, y in F6) / 100, len(F6))}" if F6 else f'  不安な1番人気のレース {F6n}・まだ無い')
+lines.append('')
 # 18) NB2・KS5：地方の1着の見込みの帯ごとの合い方（本物の一覧の p1。取消などで着の無い馬を外して足して1に直す。KS5＝体の大きさの直しは 12/14 の5場の一覧から。外の場は 12/13 から）
 NBB = [0, .05, .10, .20, .30, .40, .50, 1.01]; NBL = ['〜5', '5〜10', '10〜20', '20〜30', '30〜40', '40〜50', '50〜']; KS5_FROM = '20261214'
 NB = {}
