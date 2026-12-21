@@ -29,6 +29,7 @@ import parse
 SZ = 48
 TH, MARGIN = 0.96, 0.02           # 見本と比べるときの似ている度合い（コサイン）と、2番目（別の字）との差
 TH2, MARGIN2 = 0.88, 0.10         # 少し似ていなくても、2番目との差が大きいときは使う（ひらがななど。書体の太さが少しちがう）
+SURE, SURE_MARGIN = 0.97, 0.10    # 見本とほぼ同じ形（ほぼ確か）。覚えた字がこれと食い違うときは見本をとる（12/21）
 BLANK = re.compile(r'[\u2460-\u24ff\u3200-\u33ff\u00bc-\u00be\u2150-\u215f]')     # 丸数字・㈱・分数（½ など）：前の読み方と同じく〓
 
 
@@ -497,19 +498,26 @@ def full_table(path, store, name):
         if shapes.get(k): today[hkey(shapes[k])][ch] += 1
     today = {h: c.most_common(1)[0][0] for h, c in today.items() if len(c) == 1}
     out = {}; src = collections.Counter(); cache = {}
+    def refm(h, s):
+        if ref is None: return None
+        if h not in cache:
+            v = raster(s).reshape(-1); v /= max(np.linalg.norm(v), 1e-6)
+            sim = RV @ v; o = np.argsort(-sim)[:6]
+            alt = [j for j in o[1:] if RC[j] != RC[o[0]]]
+            cache[h] = (str(RC[o[0]]), float(sim[o[0]]), float(sim[alt[0]]) if alt else 0.0)
+        return cache[h]
+    def sure(m): return m is not None and m[1] >= SURE and m[1] - m[2] >= SURE_MARGIN
     for k, s in shapes.items():
         if not s: out[k] = ' '; src['空白'] += 1; continue
-        if k in tab: out[k] = tab[k]; src['その日'] += 1; continue
-        h = hkey(s)
-        if h in today: out[k] = today[h]; src['その日（同じ形）'] += 1; continue
-        if h in learned: out[k] = learned[h]; src['前の日'] += 1; continue
-        if ref is not None:
-            if h not in cache:
-                v = raster(s).reshape(-1); v /= max(np.linalg.norm(v), 1e-6)
-                sim = RV @ v; o = np.argsort(-sim)[:6]
-                alt = [j for j in o[1:] if RC[j] != RC[o[0]]]
-                cache[h] = (str(RC[o[0]]), float(sim[o[0]]), float(sim[alt[0]]) if alt else 0.0)
-            ch, b1, b2 = cache[h]
+        h = hkey(s); m = refm(h, s)
+        # 覚えた字が、見本とほぼ同じ形（ほぼ確か）の字と食い違うときは見本をとる（12/20 阪神：注の行を馬の行と取り違えて、「更」を「エ」と覚えた）
+        for nm_, d in (('その日', tab.get(k)), ('その日（同じ形）', today.get(h)), ('前の日', learned.get(h))):
+            if d is None: continue
+            if sure(m) and parse.z2h(m[0]) != parse.z2h(d): src['見本と食い違って捨てた'] += 1; d = None; break
+            out[k] = d; src[nm_] += 1; break
+        if k in out: continue
+        if m is not None:
+            ch, b1, b2 = m
             if (b1 >= TH and b1 - b2 >= MARGIN) or (b1 >= TH2 and b1 - b2 >= MARGIN2): out[k] = ch; src['見本'] += 1; continue
         out[k] = '〓'; src['読めない'] += 1
     for k, ch in out.items():
@@ -572,7 +580,7 @@ def parse_pdf(path, store, name):
                 馬名が合う=round(ok_name / n, 4) if n else 0, 着順が合う=round(ok_rank / n, 4) if n else 0)
     good = bool(rs) and len(rs) == len(S) and n >= 0.9 * sum(len(v) for v in S.values()) and ok_name >= 0.90 * n and ok_rank >= 0.97 * n
     info['使える'] = good
-    if good:      # 覚えた形を足す（その日に突き合わせで決めた字だけ）
+    if good and ok_name >= 0.97 * n and ok_rank >= 0.97 * n:      # 覚えた形を足す（その日に突き合わせで決めた字だけ。馬名・着順とも97%の日だけ＝12/20 阪神のような、注の行がまぎれた日からは覚えない）
         learned = load_learned(store)
         for k, ch in learned_today.items():
             s = shapes.get(k)
