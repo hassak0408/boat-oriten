@@ -108,6 +108,10 @@ def process(name, content, out):
             except Exception as e:
                 shp = {'エラー': repr(e)[:200]}
             print(name, '形で読む', json.dumps(shp, ensure_ascii=False), flush=True)
+        if STORE[0]:      # 読めなかったPDFは、手元で直すために私的な置き場に残す（読めたら消す）
+            fp = os.path.join(STORE[0], 'jra', 'pdf_fail', name + '.pdf')
+            if not rs: os.makedirs(os.path.dirname(fp), exist_ok=True); open(fp, 'wb').write(content)
+            elif os.path.exists(fp): os.remove(fp)
     except Exception as e:
         return {'済': False, 'エラー': repr(e)[:200]}
     finally:
