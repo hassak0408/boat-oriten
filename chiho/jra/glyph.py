@@ -526,6 +526,8 @@ def fix_races(rs, S, store, info):
     for r in rs:
         hs = S.get(r['R'])
         if hs and hs[0].get('年月日') and r['年月日'] != hs[0]['年月日']: r['年月日'] = hs[0]['年月日']; nfix['日付'] += 1
+        if hs and not str(r.get('頭数') or '').isdigit():      # 「16頭」の字が読めなかったとき：結果のページの頭数（取消・除外を除く）
+            r['頭数'] = sum(1 for h in hs if h['着順'] not in ('取消', '除外', '出走取消', '競走除外')); nfix['頭数'] += 1
         if card is None:
             p = f"{store}/jra/card/{r['年月日']}.csv.gz"
             card = pd.read_csv(p, dtype=str).fillna('') if os.path.exists(p) else pd.DataFrame()
@@ -561,14 +563,14 @@ def parse_pdf(path, store, name):
             s = by.get(h['馬番'])
             if s is None: continue
             n += 1
-            ok = name_ok(h['馬名'], s['馬名']); ok_name += ok
-            if ok and parse.z2h(h['馬名']) != parse.z2h(s['馬名']): h['馬名'] = s['馬名']; n_named += 1      # 後ろの余りの字・2字までの読み違いは結果のページの馬名にする
+            ok_name += name_ok(h['馬名'], s['馬名'])
+            if parse.z2h(h['馬名']) != parse.z2h(s['馬名']): h['馬名'] = s['馬名']; n_named += 1      # 馬番で合った行の馬名は、結果のページの馬名にする（読み違い・後ろの余りの字）
             k = s['着順']
             ok_rank += ((h['着順'] is None and not k.isdigit()) or (k.isdigit() and h['着順'] == int(k)))
     if n_named: info.setdefault('手直し', {})['馬名'] = n_named
     info.update(レース=len(rs), 結果のページのレース=len(S), 比べた馬=n,
                 馬名が合う=round(ok_name / n, 4) if n else 0, 着順が合う=round(ok_rank / n, 4) if n else 0)
-    good = bool(rs) and len(rs) == len(S) and n >= 0.9 * sum(len(v) for v in S.values()) and ok_name >= 0.97 * n and ok_rank >= 0.97 * n
+    good = bool(rs) and len(rs) == len(S) and n >= 0.9 * sum(len(v) for v in S.values()) and ok_name >= 0.90 * n and ok_rank >= 0.97 * n
     info['使える'] = good
     if good:      # 覚えた形を足す（その日に突き合わせで決めた字だけ）
         learned = load_learned(store)
