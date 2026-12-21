@@ -299,6 +299,14 @@ def rows_of(chars, back, shapes):
     return rows, xref
 
 
+HOMO = str.maketrans({'口': 'ロ', '力': 'カ', '工': 'エ', '二': 'ニ', '一': 'ー', 'へ': 'ヘ', '卜': 'ト', '夕': 'タ', '八': 'ハ', '−': '-', '―': '-', '－': '-'})
+
+
+def canon(ch):
+    """似た形の字（カタカナと漢字、全角と半角など）を同じにそろえる"""
+    return parse.z2h(ch or '').translate(HOMO)
+
+
 def _lev(a, b):
     p = list(range(len(b) + 1))
     for i, x in enumerate(a, 1):
@@ -507,13 +515,14 @@ def full_table(path, store, name):
             cache[h] = (str(RC[o[0]]), float(sim[o[0]]), float(sim[alt[0]]) if alt else 0.0)
         return cache[h]
     def sure(m): return m is not None and m[1] >= SURE and m[1] - m[2] >= SURE_MARGIN
+    def acc(m): return m is not None and ((m[1] >= TH and m[1] - m[2] >= MARGIN) or (m[1] >= TH2 and m[1] - m[2] >= MARGIN2))
     for k, s in shapes.items():
         if not s: out[k] = ' '; src['空白'] += 1; continue
         h = hkey(s); m = refm(h, s)
         # 覚えた字が、見本とほぼ同じ形（ほぼ確か）の字と食い違うときは見本をとる（12/20 阪神：注の行を馬の行と取り違えて、「更」を「エ」と覚えた）
         for nm_, d in (('その日', tab.get(k)), ('その日（同じ形）', today.get(h)), ('前の日', learned.get(h))):
             if d is None: continue
-            if sure(m) and parse.z2h(m[0]) != parse.z2h(d): src['見本と食い違って捨てた'] += 1; d = None; break
+            if sure(m) and canon(m[0]) != canon(d): src['見本と食い違って捨てた'] += 1; d = None; break
             out[k] = d; src[nm_] += 1; break
         if k in out: continue
         if m is not None:
@@ -522,6 +531,8 @@ def full_table(path, store, name):
         out[k] = '〓'; src['読めない'] += 1
     for k, ch in out.items():
         if BLANK.search(ch): out[k] = '〓'
+    # その日に覚えた字のうち、見本とほぼ確かに食い違うものは「覚えた形」に足さない（12/20 阪神の26の形を2回覚え違えた）
+    tab = {k: ch for k, ch in tab.items() if not (shapes.get(k) and acc(refm(hkey(shapes[k]), shapes[k])) and canon(refm(hkey(shapes[k]), shapes[k])[0]) != canon(ch))}
     info['字の出どころ'] = dict(src)
     return out, shapes, tab, info
 
