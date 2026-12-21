@@ -298,6 +298,58 @@ def rows_of(chars, back, shapes):
     return rows, xref
 
 
+def _lev(a, b):
+    p = list(range(len(b) + 1))
+    for i, x in enumerate(a, 1):
+        q = [i]
+        for j, y in enumerate(b, 1): q.append(min(p[j] + 1, q[j - 1] + 1, p[j - 1] + (x != y)))
+        p = q
+    return p[-1]
+
+
+def name_ok(got, want):
+    """PDFの馬名がレース結果のページの馬名と同じ馬か。後ろに表の外の字や「(船橋)」が付いたもの・字が2つまでちがうものも同じとみる"""
+    g, w = parse.z2h(got or ''), parse.z2h(want or '')
+    if not w: return False
+    return g == w or g.startswith(w) or (len(w) >= 4 and _lev(g[:len(w) + 2], w) <= 2)
+
+
+def align_races(rs, S, info):
+    """レース番号の字の読み違い（障害のレースのあとでずれる。12/19・20 の中山・阪神）を、馬名の重なりでレース結果のページのRに合わせる。
+    同じRに2つ当たったら重なりの多い方を残す。Rに無い馬番の行・同じ馬番の2つめの行は外す"""
+    if not S: return rs
+    nfix = collections.Counter(); best = {}
+    for i, r in enumerate(rs):
+        sc = []
+        for R, hs in S.items():
+            ov = sum(any(name_ok(h['馬名'], s['馬名']) for s in hs) for h in r['馬'])
+            sc.append((ov, R))
+        ov, R = max(sc)
+        if ov >= max(3, 0.6 * len(r['馬'])) and (R not in best or ov > best[R][0]): best[R] = (ov, i)
+    keep = []
+    for R, (ov, i) in sorted(best.items()):
+        r = rs[i]
+        if r['R'] != R: r['R'] = R; nfix['R'] += 1
+        by = {int(h['馬番']): h for h in S[R] if h['馬番'].isdigit()}
+        nums = {h['馬番'] for h in r['馬']}
+        for h in r['馬']:      # 馬番の後ろに表の外の字が付いた行（12/20 阪神：4→47 など）は、馬名で結果のページの抜けた馬に合わせる
+            if h['馬番'] in by: continue
+            c = [k for k, s in by.items() if k not in nums and name_ok(h['馬名'], s['馬名'])]
+            if len(c) == 1: h['馬番'] = c[0]; nums.add(c[0]); nfix['馬番'] += 1
+        seen = {}
+        for h in r['馬']:
+            s = by.get(h['馬番'])
+            if s is None: nfix['結果に無い行'] += 1; continue
+            if h['馬番'] in seen:
+                if not name_ok(seen[h['馬番']]['馬名'], s['馬名']) and name_ok(h['馬名'], s['馬名']): seen[h['馬番']] = h
+                nfix['同じ馬番の行'] += 1; continue
+            seen[h['馬番']] = h
+        r['馬'] = list(seen.values()); keep.append(r)
+    nfix['外したレース'] = len(rs) - len(keep)
+    info['レースの合わせ'] = {k: v for k, v in nfix.items() if v}
+    return keep
+
+
 def ses_rows(store, name):
     p = f'{store}/jra/ses/{name[:4]}/{name}.csv.gz'
     if not os.path.exists(p): return None
@@ -500,17 +552,20 @@ def parse_pdf(path, store, name):
     finally:
         unpatch()
     S = ses_rows(store, name) or {}
+    rs = align_races(rs, S, info)
     fix_races(rs, S, store, info)
-    n = ok_name = ok_rank = 0
+    n = ok_name = ok_rank = n_named = 0
     for r in rs:
         by = {int(h['馬番']): h for h in S.get(r['R'], []) if h['馬番'].isdigit()}
         for h in r['馬']:
             s = by.get(h['馬番'])
             if s is None: continue
             n += 1
-            ok_name += (parse.z2h(h['馬名']) == parse.z2h(s['馬名']))
+            ok = name_ok(h['馬名'], s['馬名']); ok_name += ok
+            if ok and parse.z2h(h['馬名']) != parse.z2h(s['馬名']): h['馬名'] = s['馬名']; n_named += 1      # 後ろの余りの字・2字までの読み違いは結果のページの馬名にする
             k = s['着順']
             ok_rank += ((h['着順'] is None and not k.isdigit()) or (k.isdigit() and h['着順'] == int(k)))
+    if n_named: info.setdefault('手直し', {})['馬名'] = n_named
     info.update(レース=len(rs), 結果のページのレース=len(S), 比べた馬=n,
                 馬名が合う=round(ok_name / n, 4) if n else 0, 着順が合う=round(ok_rank / n, 4) if n else 0)
     good = bool(rs) and len(rs) == len(S) and n >= 0.9 * sum(len(v) for v in S.values()) and ok_name >= 0.97 * n and ok_rank >= 0.97 * n
