@@ -509,7 +509,7 @@ for k, r in PK['地方'].items():
         b = h['馬番']
         if 'かなり来やすい' in (h.get('型') or '') and b in sw and 4 <= sw[b][1] <= 9 and fin.get(b) == fin.get(b) and b != top:
             S9.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
-lines.append('【地方】SN9：★（かなり来やすい型×窓口で4〜9番人気）の単勝（12/22〜。ページの今の決まり）')
+lines.append('【地方】SN9：★（かなり来やすい型×窓口で4〜9番人気）の単勝（12/22〜。数だけ。ページは12/22昼に4〜6番人気へ戻した＝GS1）')
 lines.append(f"  {len(S9)}回・1着 {sum(1 for _, y in S9 if y > 0)}・払戻 {sum(y for _, y in S9):,.0f}円・回収 {pct(sum(y for _, y in S9) / 100, len(S9))}" if S9 else '  まだ無い')
 lines.append('')
 # FV6：地方の不安な1番人気（窓口の1番人気の f ≤ −0.285）のレースの、来やすい型（かなり含む、1番人気を除く）の単勝（検証計画 FV6。12/3〜。300点で判断）
@@ -544,7 +544,7 @@ for k, r in PK['地方'].items():
         b = h['馬番']
         if b != fv[0] and (h.get('f') if h.get('f') is not None else -9) >= 0.2964 and b in sw and fin.get(b) == fin.get(b):
             T1.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
-lines.append('【地方】TR1：ページの試し「1番人気なら不安」（印の馬が窓口で1番人気になったレースの、来やすい型の単勝。12/21〜。数だけ）')
+lines.append('【地方】TR1：5場の「1番人気なら不安」（印の馬が窓口で1番人気になったレースの、来やすい型の単勝。12/21〜。数だけ。ページは12/22昼に外の場へ移した＝GS1）')
 lines.append(f"  当たったレース {T1n}・{len(T1)}点・1着 {sum(1 for _, y in T1 if y > 0)}・払戻 {sum(y for _, y in T1):,.0f}円・回収 {pct(sum(y for _, y in T1) / 100, len(T1))}" if T1 else f'  当たったレース {T1n}・まだ無い')
 lines.append('')
 # FV8：地方すべての場の不安な1番人気のレースの、来やすい型（1番人気を除く）の単勝（検証計画 FV8。5場 12/3〜・外の場 12/10〜。300点で判断）
@@ -599,6 +599,31 @@ if F8:
     Wb = np.random.default_rng(8).poisson(1.0, (2000, len(du))).astype(float); bs = (Wb @ np.bincount(ix, yy, len(du))) / np.maximum(Wb @ np.bincount(ix, None, len(du)), 1e-9)
     lines.append(f"  不安な1番人気のレース {F8n}・{len(F8)}点・1着 {int((yy > 0).sum())}・払戻 {yy.sum():,.0f}円・回収 {pct(yy.sum() / 100, len(F8))}（95%幅 {np.percentile(bs, 2.5):.0f}〜{np.percentile(bs, 97.5):.0f}%）")
 else: lines.append(f'  不安な1番人気のレース {F8n}・まだ無い')
+lines.append('')
+# TR2：外の場の「1番人気なら不安」（指数の上位3頭で f がまとまりの線以下の馬が窓口で1番人気になったレースの、来やすい型（f ≥ 0.2964）で窓口で4〜9番人気の馬の単勝。12/23〜。150点で85%未満・300点で100%未満ならやめる。検証計画 GS1b）
+T2 = []; T2n = 0
+for f_ in sorted(glob.glob(f'{store}/data/picks_extra/2026*_*.json')):
+    day = os.path.basename(f_)[:8]; hl = f'{store}/data/daily/{day}/race_horselist_other.csv.gz'
+    if day < '20261223' or not os.path.exists(hl): continue
+    Hh = rd(hl); FIN = {}
+    for a_, b_, c_, e_ in zip(Hh['競馬場'], Hh['レース番号'], Hh['馬番'], Hh['着順']):
+        if num(b_) == num(b_) and num(c_) == num(c_): FIN.setdefault((a_, int(num(b_))), {})[int(num(c_))] = num(e_)
+    SWo = snap_other(day)
+    for r in json.load(open(f_, encoding='utf-8')).get('レース', []):
+        pl, R = r['場'], int(r['R']); th = FV8_TH.get(pl); finr = FIN.get((pl, R), {}); sw = SWo.get((pl, R), {})
+        if th is None or pl == '5場' or not any(v == v for v in finr.values()): continue
+        fv = [b for b, v in sw.items() if v[1] == 1]
+        if len(fv) != 1: continue
+        t3 = [int(h['馬番']) for h in sorted(r['馬'], key=lambda h: (-(h.get('指数') or 0), -(h.get('p1') or (h.get('一着') or 0) / 100)))[:3]]
+        fh = next((h for h in r['馬'] if int(h['馬番']) == fv[0]), None)
+        if fh is None or fv[0] not in t3 or fh.get('f') is None or fh['f'] > th: continue
+        T2n += 1
+        for h in r['馬']:
+            b = int(h['馬番'])
+            if b != fv[0] and (h.get('f') if h.get('f') is not None else -9) >= 0.2964 and b in sw and 4 <= sw[b][1] <= 9 and finr.get(b) == finr.get(b):
+                T2.append((day, sw[b][0] * 100 if finr.get(b) == 1 else 0.0))
+lines.append('【地方】TR2：外の場の「1番人気なら不安」（印の馬が窓口で1番人気になったレースの、来やすい型で窓口4〜9番人気の単勝。12/23〜。150点で85%未満・300点で100%未満ならやめる）')
+lines.append(f"  当たったレース {T2n}・{len(T2)}点・1着 {sum(1 for _, y in T2 if y > 0)}・払戻 {sum(y for _, y in T2):,.0f}円・回収 {pct(sum(y for _, y in T2) / 100, len(T2))}" if T2 else f'  当たったレース {T2n}・まだ無い')
 lines.append('')
 # 18) NB2・KS5：地方の1着の見込みの帯ごとの合い方（本物の一覧の p1。取消などで着の無い馬を外して足して1に直す。KS5＝体の大きさの直しは 12/14 の5場の一覧から。外の場は 12/13 から）
 NBB = [0, .05, .10, .20, .30, .40, .50, 1.01]; NBL = ['〜5', '5〜10', '10〜20', '20〜30', '30〜40', '40〜50', '50〜']; KS5_FROM = '20261214'

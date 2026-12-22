@@ -1,4 +1,4 @@
-"""地方：その日の★（かなり来やすい型×窓口で4〜9番人気。12/21までは4〜6番人気）の単勝の結果（検証計画 SN7・SN9）。使い方：python3 star_day.py STORE YYYYMMDD
+"""地方：その日の★（かなり来やすい型×窓口で4〜6番人気）の単勝の結果（検証計画 SN7。12/22 の昼に一度4〜9番人気に広げたが、GS1 で戻した）。使い方：python3 star_day.py STORE YYYYMMDD
 窓口の人気＝odds_snap の、発走1分以上前のいちばんあとの回の単勝のオッズの順。払戻はオッズ×100（確定の払戻があればそちら）。"""
 import json, os, sys, pandas as pd
 store, D = sys.argv[1], sys.argv[2]
@@ -25,7 +25,7 @@ for r in json.load(open(pk, encoding='utf-8'))['レース']:
     top = sorted(r['馬'], key=lambda h: (-h['指数'], -(h.get('p1') or h.get('一着', 0) / 100)))[0]['馬番'] if D >= '20261212' else None      # 12/12 から指数1位には★を出さない（検証計画 ST1）
     for h in r['馬']:
         n = int(h['馬番'])
-        if 'かなり来やすい' in (h.get('型') or '') and 4 <= rk.get(n, 0) <= (9 if D >= '20261222' else 6) and h['馬番'] != top:
+        if 'かなり来やすい' in (h.get('型') or '') and 4 <= rk.get(n, 0) <= 6 and h['馬番'] != top:
             f_ = fin.get(n); pay = TAN.get((r['場'], R, n), od[n] * 100 if f_ == 1 else 0.0) if f_ == f_ and f_ is not None else None
             rows.append((r['場'], R, n, h['馬名'], rk[n], od[n], f_, pay))
 if not rows: print('★：対象の馬はいなかった'); sys.exit()
