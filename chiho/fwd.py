@@ -611,7 +611,7 @@ for f_ in sorted(glob.glob(f'{store}/data/picks_extra/2026*_*.json')):
     SWo = snap_other(day)
     for r in json.load(open(f_, encoding='utf-8')).get('レース', []):
         pl, R = r['場'], int(r['R']); th = FV8_TH.get(pl); finr = FIN.get((pl, R), {}); sw = SWo.get((pl, R), {})
-        if th is None or pl == '5場' or not any(v == v for v in finr.values()): continue
+        if th is None or pl in ('5場', '大井', '川崎', '船橋', '浦和') or not any(v == v for v in finr.values()): continue      # 南関東は窓口で買えない（はっさくさん 12/22）
         fv = [b for b, v in sw.items() if v[1] == 1]
         if len(fv) != 1: continue
         t3 = [int(h['馬番']) for h in sorted(r['馬'], key=lambda h: (-(h.get('指数') or 0), -(h.get('p1') or (h.get('一着') or 0) / 100)))[:3]]
@@ -622,7 +622,7 @@ for f_ in sorted(glob.glob(f'{store}/data/picks_extra/2026*_*.json')):
             b = int(h['馬番'])
             if b != fv[0] and (h.get('f') if h.get('f') is not None else -9) >= 0.2964 and b in sw and 4 <= sw[b][1] <= 9 and finr.get(b) == finr.get(b):
                 T2.append((day, sw[b][0] * 100 if finr.get(b) == 1 else 0.0))
-lines.append('【地方】TR2：外の場の「1番人気なら不安」（印の馬が窓口で1番人気になったレースの、来やすい型で窓口4〜9番人気の単勝。12/23〜。150点で85%未満・300点で100%未満ならやめる）')
+lines.append('【地方】TR2：名古屋・金沢・佐賀・高知・門別の「1番人気なら不安」（印の馬が窓口で1番人気になったレースの、来やすい型で窓口4〜9番人気の単勝。12/23〜。150点で85%未満・300点で100%未満ならやめる）')
 lines.append(f"  当たったレース {T2n}・{len(T2)}点・1着 {sum(1 for _, y in T2 if y > 0)}・払戻 {sum(y for _, y in T2):,.0f}円・回収 {pct(sum(y for _, y in T2) / 100, len(T2))}" if T2 else f'  当たったレース {T2n}・まだ無い')
 lines.append('')
 # 18) NB2・KS5：地方の1着の見込みの帯ごとの合い方（本物の一覧の p1。取消などで着の無い馬を外して足して1に直す。KS5＝体の大きさの直しは 12/14 の5場の一覧から。外の場は 12/13 から）
