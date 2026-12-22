@@ -499,6 +499,19 @@ for k, r in PK['地方'].items():
 lines.append('【地方】SN7：★（かなり来やすい型×窓口で4〜6番人気）の単勝（12/10〜。300回で78%を下回ったらやめる線）')
 lines.append(f"  {len(S7)}回・1着 {sum(1 for _, y in S7 if y > 0)}・払戻 {sum(y for _, y in S7):,.0f}円・回収 {pct(sum(y for _, y in S7) / 100, len(S7))}" if S7 else '  まだ無い')
 lines.append('')
+# SN9（前向き）：★（かなり来やすい型×窓口で4〜9番人気、指数1位を除く）の単勝（12/22〜。ページの★の決まりを4〜9番人気に広げた）
+S9 = []
+for k, r in PK['地方'].items():
+    if k[0] < '20261222' or k not in RES['地方']: continue
+    res = RES['地方'][k]; fin = res['fin']; sw = snap_last('地方', k[0]).get((k[1], k[2]), {})
+    top = sorted(r['馬'], key=lambda h: (-h['指数'], -(h.get('p1') or h.get('一着', 0) / 100)))[0]['馬番']
+    for h in r['馬']:
+        b = h['馬番']
+        if 'かなり来やすい' in (h.get('型') or '') and b in sw and 4 <= sw[b][1] <= 9 and fin.get(b) == fin.get(b) and b != top:
+            S9.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
+lines.append('【地方】SN9：★（かなり来やすい型×窓口で4〜9番人気）の単勝（12/22〜。ページの今の決まり）')
+lines.append(f"  {len(S9)}回・1着 {sum(1 for _, y in S9 if y > 0)}・払戻 {sum(y for _, y in S9):,.0f}円・回収 {pct(sum(y for _, y in S9) / 100, len(S9))}" if S9 else '  まだ無い')
+lines.append('')
 # FV6：地方の不安な1番人気（窓口の1番人気の f ≤ −0.285）のレースの、来やすい型（かなり含む、1番人気を除く）の単勝（検証計画 FV6。12/3〜。300点で判断）
 F6 = []; F6n = 0
 for k, r in PK['地方'].items():
