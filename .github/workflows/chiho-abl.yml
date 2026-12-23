@@ -1,0 +1,63 @@
+# 能力検査（能検）の結果を、岩手（盛岡・水沢）と笠松の公式サイトから集め、非公開のリポジトリ hassak0408/chiho-keiba の abl/ に置く（検証計画 AB1）。手で動かす。
+#   兵庫（園田・姫路）は、サイトの決まりが無断の複製を禁じているので取らない。
+#   robots.txt を守り、読み込みは10秒に1回まで。一覧は毎回読み直し、結果のページ・PDFはまだ持っていないものだけ取る。
+name: chiho-abl
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: '場（空白区切り。空なら iwate kasamatsu）'
+        required: false
+        default: ''
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: chiho-abl
+  cancel-in-progress: false
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: hassak0408/chiho-keiba
+          token: ${{ secrets.CHIHO_TOKEN }}
+          path: store
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: 集める
+        id: dl
+        env:
+          SITES: ${{ inputs.sites }}
+          LIMIT_MIN: '270'
+        run: python chiho/abl/abl.py store $SITES
+      - name: 保存
+        if: always()
+        working-directory: store
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add abl
+          if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
+          git commit -q -m "能力検査の結果（岩手・笠松。検証計画 AB1）"
+          for i in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            git fetch -q --depth 20 origin main && (git rebase -q origin/main || git rebase --abort)
+            sleep 5
+          done
+          exit 1
+      - name: 次の回を動かす
+        if: steps.dl.outputs.left != '' && steps.dl.outputs.left != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SITES: ${{ inputs.sites }}
+        run: gh workflow run chiho-abl.yml --repo "$GITHUB_REPOSITORY" --ref main -f sites="$SITES"
