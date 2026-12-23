@@ -267,6 +267,19 @@ if _bf3.get('値') and (_bf3.get('使う') or os.environ.get('CHIHO_KN2') == '1'
     _old3 = TE['p3'].copy(); TE['p3'] = TE['p3'] * np.asarray(_bf3['値'])[_b3]
     TE['p3'] = (TE['p3'] * np.minimum(3, TE['n']) / TE.groupby(KEY)['p3'].transform('sum')).clip(1e-4, 0.97)
     log('3着内の帯の直し', '3着内の見込みの動き 平均', round(float((TE['p3'] - _old3).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p3'] - _old3).abs().max()) * 100, 1))
+# 能力検査の直し（検証計画 AB1・AB2）：盛岡・水沢で「能検のあとの最初のレース」の馬の1着の見込みに exp(値・材料) を掛けて足して1に直す。3着内は変えない。能検の中身はページの印に使う
+TE['能検'] = None
+_abf = NFIX.get('能検の直し') or {}
+if _abf.get('値'):
+    try:
+        import abl_feat
+        _X, _inf, _msg = abl_feat.build(TE, H, store, today, _abf)
+        _k = _X[abl_feat.XCOLS].to_numpy() @ np.asarray(_abf['値'], dtype=float)
+        _old = TE['p1'].copy(); TE['p1'] = TE['p1'] * np.exp(_k); TE['p1'] = TE['p1'] / TE.groupby(KEY)['p1'].transform('sum')
+        TE['能検'] = _inf
+        log('能検の直し', _msg, '1着の見込みの動き 最大', round(float((TE['p1'] - _old).abs().max()) * 100, 1), 'ポイント')
+    except Exception as _e:
+        log('能検の直し', 'できなかった', repr(_e)[:200])
 TAG = {'中央': '中央から初戦', 'ほかの地方': 'ほかの地方から初戦', '外（芝なし）': '転入初戦', 'デビュー': '初出走'}
 TE['印'] = [TAG.get(k, '') if (isinstance(k, str) and s == 1) else '' for k, s in zip(TE['来かた'], TE['戦目'])]
 TE['p1'] = TE['p1'] / TE.groupby(KEY)['p1'].transform('sum')
@@ -362,7 +375,7 @@ for (place, ymd, rno), g in sorted(TE.groupby(KEY), key=lambda kv: (order.get(kv
     # タイムの指数（過去3走の平均と最高。その場・距離・馬場の勝ち馬の基準より1000mあたり何秒速いか）。ページで見やすい数に直す
     _tv = lambda r, c: None if c not in r or pd.isna(r[c]) else round(float(r[c]), 2)
     hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 型=r['型'], **({'理由': r['理由']} if r['型'] and isinstance(r.get('理由'), str) and r.get('理由') else {}), 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 連対=round(float(r['p2']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'], 向き=r['向き'],
-               逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), **({'出遅れ癖': True} if r.get('出遅れ5', 0) >= 2 else {}), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
+               逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), **({'出遅れ癖': True} if r.get('出遅れ5', 0) >= 2 else {}), **({'能検': r['能検']} if isinstance(r.get('能検'), dict) else {}), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
     tp = top_pairs(g)
     _w1 = NFIX.get('ワイドの3着内の直し') or {}
     if WCAL and (_w1.get('使う') or os.environ.get('CHIHO_WP1') == '1'):      # 3着内の見込みも使う（検証計画 WP1）

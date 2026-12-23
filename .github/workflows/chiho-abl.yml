@@ -1,8 +1,11 @@
-# 能力検査（能検）の結果を、岩手（盛岡・水沢）と笠松の公式サイトから集め、非公開のリポジトリ hassak0408/chiho-keiba の abl/ に置く（検証計画 AB1）。手で動かす。
+# 能力検査（能検）の結果を、岩手（盛岡・水沢）と笠松の公式サイトから集め、非公開のリポジトリ hassak0408/chiho-keiba の abl/ に置く（検証計画 AB1・AB2）。
+#   毎朝5:41（日本時間）に新しい回だけ足して、表（abl/abl.csv.gz）を作り直す（6:30からの朝の一覧が、能検の直しと印に使う）。
 #   兵庫（園田・姫路）は、サイトの決まりが無断の複製を禁じているので取らない。
 #   robots.txt を守り、読み込みは10秒に1回まで。一覧は毎回読み直し、結果のページ・PDFはまだ持っていないものだけ取る。
 name: chiho-abl
 on:
+  schedule:
+    - cron: '41 20 * * *'
   workflow_dispatch:
     inputs:
       sites:
@@ -33,13 +36,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests
+      - run: pip install requests pandas pdfplumber
       - name: 集める
         id: dl
         env:
           SITES: ${{ inputs.sites }}
           LIMIT_MIN: '270'
         run: python chiho/abl/abl.py store $SITES
+      - name: 表にする
+        if: always()
+        continue-on-error: true
+        run: python chiho/abl/parse_abl.py store
       - name: 保存
         if: always()
         working-directory: store

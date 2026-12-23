@@ -151,7 +151,7 @@ def run_site(site, store):
     rep['targets'] = len(uniq)
     for h, t in uniq:
         if timeup(): rep['left'] = rep.get('left', 0) + 1; continue
-        if h in idx and idx[h].get('code') == 200: continue
+        if h in idx and idx[h].get('code') in (200, 404): continue      # 404 だったページは取り直さない
         if not ok(h):
             rep['skip_robots'] += 1; continue
         r = get(h)

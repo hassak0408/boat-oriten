@@ -512,6 +512,18 @@ for k, r in PK['地方'].items():
 lines.append('【地方】SN9：★（かなり来やすい型×窓口で4〜9番人気）の単勝（12/22〜。数だけ。ページは12/22昼に4〜6番人気へ戻した＝GS1）')
 lines.append(f"  {len(S9)}回・1着 {sum(1 for _, y in S9 if y > 0)}・払戻 {sum(y for _, y in S9):,.0f}円・回収 {pct(sum(y for _, y in S9) / 100, len(S9))}" if S9 else '  まだ無い')
 lines.append('')
+# AB2（前向き）：盛岡・水沢の「能検が速い」馬（能力検査のあとの最初のレースで、能検のタイムが基準より1000mあたり0.70秒以上速い）の、窓口で1〜9番人気の単勝（12/24〜。150点で85%未満・300点で100%未満ならやめる。検証計画 AB2）
+AB = []
+for k, r in PK['地方'].items():
+    if k[0] < '20261224' or k not in RES['地方'] or k[1] not in ('盛岡', '水沢'): continue
+    res = RES['地方'][k]; fin = res['fin']; sw = snap_last('地方', k[0]).get((k[1], k[2]), {})
+    for h in r['馬']:
+        b = h['馬番']; nk = h.get('能検') or {}
+        if nk.get('帯') == '速い' and b in sw and 1 <= sw[b][1] <= 9 and fin.get(b) == fin.get(b):
+            AB.append((k[0], res['tan'].get(b, sw[b][0] * 100) if fin.get(b) == 1 else 0.0))
+lines.append('【地方】AB2：盛岡・水沢の「能検が速い」馬（能検のあとの最初のレース）で、窓口1〜9番人気の単勝（12/24〜。150点で85%未満・300点で100%未満ならやめる）')
+lines.append(f"  {len(AB)}回・1着 {sum(1 for _, y in AB if y > 0)}・払戻 {sum(y for _, y in AB):,.0f}円・回収 {pct(sum(y for _, y in AB) / 100, len(AB))}" if AB else '  まだ無い')
+lines.append('')
 # FV6：地方の不安な1番人気（窓口の1番人気の f ≤ −0.285）のレースの、来やすい型（かなり含む、1番人気を除く）の単勝（検証計画 FV6。12/3〜。300点で判断）
 F6 = []; F6n = 0
 for k, r in PK['地方'].items():
