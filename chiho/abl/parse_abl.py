@@ -66,23 +66,34 @@ def wareki_year(era, y):
     return {'平成': 1988, '令和': 2018}[era] + y
 
 
-def page_date(title, body, url):
-    """能検の日。見出しの「令和8年度 第10回水沢競馬 能力検査結果/12月18日」を年度から読み、無ければURLの YYMMDD"""
+def page_date(title, body, url, listdate=None):
+    """能検の日。見出しの「…能力検査結果/12月18日」の月日を使い、年は URL の日付（/news/YYMMDD・/YYYY/MM/DD/）か一覧の日付に一番近いものにする。
+    （岩手は3月に始まる開催の年度を「令和8年度」のように書くので、年度から年を決めると3月がずれる）"""
     t = nz(title + ' ' + body[:300])
-    md = re.search(r'(\d{1,2})月(\d{1,2})日', t)
-    fy = None
-    m = re.search(r'(平成|令和)(\d+|元)年度', t)
-    if m: fy = wareki_year(m.group(1), m.group(2))
-    m2 = re.search(r'(20\d\d)年(?:度)?\s*第', t)
-    if fy is None and m2: fy = int(m2.group(1))
+    ref = None
     u = re.search(r'/news/(\d\d)(\d\d)(\d\d)', url)
-    if md and fy:
+    u2 = re.search(r'/(20\d\d)/(\d\d)/(\d\d)/', url)
+    try:
+        if u: ref = pd.Timestamp(2000 + int(u.group(1)), int(u.group(2)), int(u.group(3)))
+        elif u2: ref = pd.Timestamp(int(u2.group(1)), int(u2.group(2)), int(u2.group(3)))
+        elif listdate: ref = pd.Timestamp(listdate)
+    except ValueError:
+        ref = None
+    md = re.search(r'(\d{1,2})月(\d{1,2})日', t)
+    if md and ref is not None:
         mo, d = int(md.group(1)), int(md.group(2))
-        y = fy + 1 if mo <= 3 else fy
-        # 2015年第12回（2016.03.08）のような「年」の書き方は、その年の後半のことが多い→URLの年があればそれに合わせる
-        if m2 and not m and u: y = 2000 + int(u.group(1)) if mo <= 3 else y
-        return f'{y:04d}{mo:02d}{d:02d}'
-    if u: return '20' + u.group(1) + u.group(2) + u.group(3)
+        best = None
+        for y in (ref.year - 1, ref.year, ref.year + 1):
+            try: c = pd.Timestamp(y, mo, d)
+            except ValueError: continue
+            if best is None or abs((c - ref).days) < abs((best - ref).days): best = c
+        if best is not None: return best.strftime('%Y%m%d')
+    if md:
+        m = re.search(r'(平成|令和)(\d+|元)年度', t)
+        if m:
+            fy = wareki_year(m.group(1), m.group(2)); mo, d = int(md.group(1)), int(md.group(2))
+            return f'{fy + 1 if mo <= 2 else fy:04d}{mo:02d}{d:02d}'
+    if ref is not None: return ref.strftime('%Y%m%d')
     return None
 
 
@@ -90,8 +101,12 @@ def parse_iwate(store):
     d = os.path.join(store, 'abl', 'raw', 'iwate')
     idx = json.load(open(os.path.join(d, 'index.json'), encoding='utf-8')) if os.path.exists(os.path.join(d, 'index.json')) else {}
     rows = []; bad = []
+    listdate = {}
+    for lp in glob.glob(os.path.join(d, 'list', '*.html')):
+        for m in re.finditer(r'(\d{4})\.(\d{2})\.(\d{2})[\s\u3000]*<a href="([^"]+)"', open(lp, encoding='utf-8', errors='ignore').read()):
+            listdate[m.group(4)] = f'{m.group(1)}-{m.group(2)}-{m.group(3)}'
     for url, v in idx.items():
-        if v.get('code') != 200: continue
+        if v.get('code') != 200 or 'race-data/noken' in url: continue
         p = os.path.join(d, 'pages', v['file'])
         if not os.path.exists(p): continue
         raw = open(p, 'rb').read()
@@ -103,7 +118,7 @@ def parse_iwate(store):
         doc = Doc(); doc.feed(html); doc.flush()
         body = ' '.join(x[1] for x in doc.items if x[0] == 'text')
         title = v.get('text', '') + ' ' + doc.title
-        day = page_date(title, body, url)
+        day = page_date(title, body, url, listdate.get(url))
         kai = re.search(r'第(\d+)回(水沢|盛岡)', nz(title))
         head = ''; notes = ' '.join(x[1] for x in doc.items if x[0] == 'text' and ('不合格' in x[1] or '※' in x[1]))
         n0 = len(rows)
