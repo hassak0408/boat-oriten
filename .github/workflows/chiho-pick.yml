@@ -74,6 +74,15 @@ jobs:
           print(f'{y}{m:02d}' + ('' if t.tm_mday>=10 else f' {p}'))")
           echo "読む月：$RACE_MONTHS"
           python chiho/dl.py
+      - name: 能力検査の結果を足す（検証計画 AB1・AB2。岩手・笠松の公式サイト、robots.txt を守り10秒に1回。一覧と新しい回だけ）
+        if: env.NONE != '1'
+        continue-on-error: true
+        timeout-minutes: 20
+        env:
+          LIMIT_MIN: '12'
+        run: |
+          pip install -q pdfplumber
+          python chiho/abl/abl.py store && python chiho/abl/parse_abl.py store
       - name: 来そうな馬
         if: env.NONE != '1'
         env:
@@ -89,7 +98,7 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add data/picks ${{ inputs.picks_dir }} data/race data_all/race data_all/report.json 2>/dev/null || true
+          git add data/picks ${{ inputs.picks_dir }} data/race data_all/race data_all/report.json abl 2>/dev/null || true
           if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
           git commit -q -m "来そうな馬 $DAY"
           for i in 1 2 3 4 5; do
