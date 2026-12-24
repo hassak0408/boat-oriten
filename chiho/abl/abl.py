@@ -175,6 +175,13 @@ def run_site(site, store):
 def main():
     store = sys.argv[1]
     sites = [s for s in sys.argv[2:] if s] or ['iwate', 'kasamatsu']
+    rp_path = os.path.join(store, 'abl', 'report.json')
+    if not sys.argv[2:] and not os.environ.get('ABL_FORCE') and os.path.exists(rp_path):      # 朝の chiho-pick は続けて2回動くことがあるので、6時間以内にきちんと読めていれば、もう読みに行かない
+        try: old = json.load(open(rp_path, encoding='utf-8'))
+        except Exception: old = {}
+        ts = old.get('ts')
+        if ts and time.time() - ts < 6 * 3600 and old.get('ok'):
+            print('6時間以内に読んだので、今回は読みに行かない（前回', old.get('when'), '）', flush=True); return
     reps = []
     for s in sites:
         if s not in SITES:
@@ -182,8 +189,9 @@ def main():
         WAIT[0] = 10.0
         rep = run_site(s, store); reps.append(rep); print(json.dumps(rep, ensure_ascii=False), flush=True)
     os.makedirs(os.path.join(store, 'abl'), exist_ok=True)
-    json.dump({'when': time.strftime('%Y-%m-%d %H:%M:%S'), 'sites': reps}, open(os.path.join(store, 'abl', 'report.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     left = sum(r.get('left', 0) for r in reps)
+    ok = left == 0 and all('error' not in r and r.get('lists', 0) > 0 and r.get('targets', 0) > 0 for r in reps)      # 一覧が読めて、取り残しが無い
+    json.dump({'when': time.strftime('%Y-%m-%d %H:%M:%S'), 'ts': int(time.time()), 'ok': ok, 'sites': reps}, open(rp_path, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
     if os.environ.get('GITHUB_OUTPUT'):
         with open(os.environ['GITHUB_OUTPUT'], 'a') as f: f.write(f'left={left}\n')
 
