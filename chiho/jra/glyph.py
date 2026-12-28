@@ -62,8 +62,17 @@ def edif_shapes(path):
                 if rr and '/Font' in rr.get_object(): fonts += [w.get_object() for w in rr.get_object()['/Font'].values()]
         for f in fonts:
             name = str(f.get('/BaseFont', ''))[1:]
-            if name in seen or 'EdiF' not in name or f.get('/Subtype') != '/Type1': continue
+            if name in seen or 'EdiF' not in name or f.get('/Subtype') not in ('/Type1', '/Type0'): continue
             seen.add(name)
+            if f['/Subtype'] == '/Type0':      # 12/26 中山7日目の5R：同じ EdiF のフォントが、2バイトの番号（CID）で入っていた。字の番号＝CID
+                d = f['/DescendantFonts'][0].get_object(); fd = d.get('/FontDescriptor'); ff = fd.get_object().get('/FontFile3') if fd else None
+                if ff is None: continue
+                top = cff_of(ff); csets = top.CharStrings
+                for gid, g in enumerate(top.charset):
+                    if gid == 0: continue
+                    try: out[(name, int(g[3:]) if g.startswith('cid') else gid)] = shape_of(csets[g])
+                    except Exception: pass
+                continue
             fd = f.get('/FontDescriptor'); ff = fd.get_object().get('/FontFile3') if fd else None
             if ff is None: continue
             top = cff_of(ff); csets = top.CharStrings
@@ -166,7 +175,7 @@ def patch(fn):
     unpatch()
     I = pi.PDFPageInterpreter; A = cv.PDFLayoutAnalyzer
     _saved.update(init_state=I.init_state, do_q=I.do_q, do_Q=I.do_Q, do_W=I.do_W, do_W_a=I.do_W_a, do_n=I.do_n, do_Do=I.do_Do,
-                  render_char=A.render_char, begin_page=A.begin_page, to_unichr=pf.PDFSimpleFont.to_unichr)
+                  render_char=A.render_char, begin_page=A.begin_page, to_unichr=pf.PDFSimpleFont.to_unichr, to_unichr_cid=pf.PDFCIDFont.to_unichr)
 
     def init_state(self, ctm):
         _saved['init_state'](self, ctm)
@@ -217,15 +226,26 @@ def patch(fn):
             if ch is not None: return ch
         return _saved['to_unichr'](self, cid)
 
+    def to_unichr_cid(self, cid):      # EdiF が2バイトの番号で入っているとき（12/26 中山）。字の対応（ToUnicode）が全部でたらめ（U+FFFD）
+        name = str(getattr(self, 'fontname', '') or getattr(self, 'basefont', '') or '')
+        if 'EdiF' in name:
+            try:
+                o = _saved['to_unichr_cid'](self, cid)
+                if o and '\ufffd' not in o: return o
+            except Exception: pass
+            ch = fn(name, cid)
+            if ch is not None: return ch
+        return _saved['to_unichr_cid'](self, cid)
+
     I.init_state = init_state; I.do_q = do_q; I.do_Q = do_Q; I.do_W = do_W; I.do_W_a = do_W_a; I.do_n = do_n; I.do_Do = do_Do
-    A.render_char = render_char; A.begin_page = begin_page; pf.PDFSimpleFont.to_unichr = to_unichr
+    A.render_char = render_char; A.begin_page = begin_page; pf.PDFSimpleFont.to_unichr = to_unichr; pf.PDFCIDFont.to_unichr = to_unichr_cid
 
 
 def unpatch():
     if not _saved: return
     I = pi.PDFPageInterpreter; A = cv.PDFLayoutAnalyzer
     for k in ('init_state', 'do_q', 'do_Q', 'do_W', 'do_W_a', 'do_n', 'do_Do'): setattr(I, k, _saved[k])
-    A.render_char = _saved['render_char']; A.begin_page = _saved['begin_page']; pf.PDFSimpleFont.to_unichr = _saved['to_unichr']
+    A.render_char = _saved['render_char']; A.begin_page = _saved['begin_page']; pf.PDFSimpleFont.to_unichr = _saved['to_unichr']; pf.PDFCIDFont.to_unichr = _saved['to_unichr_cid']
     _saved.clear()
 
 
