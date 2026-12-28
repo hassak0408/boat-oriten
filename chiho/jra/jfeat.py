@@ -158,7 +158,7 @@ def up_from_ses(ses):
     return U[UPC]
 
 
-LAST4 = os.environ.get('JRA_LAST4', '0') == '1'      # 検証計画 CR1：角に4コーナーが無いレース（2周するレース）の最後のコーナーを、結果のページの通過から入れる
+LAST4 = os.environ.get('JRA_LAST4', '1') == '1'      # 検証計画 CR1（2026-12-28 に本番へ）：角に4コーナーが無いレース（2周するレース）の最後のコーナーを、結果のページの通過から入れる。0 なら前のまま
 
 
 def last4_from_ses(ses):
