@@ -476,9 +476,9 @@ def save_learned(store, d):
 
 
 def ref_matcher(store):
-    """形 → 見本の字（よく似ているときだけ。ほかは None）"""
+    """形 → (見本の字（よく似ているときだけ。ほかは None）, ほぼ確かか)"""
     refp = f'{store}/jra/glyph/ref.npz'
-    if not os.path.exists(refp): return lambda s: None
+    if not os.path.exists(refp): return lambda s: (None, False)
     ref = np.load(refp); RV = ref['V'].astype(np.float32); RV /= np.maximum(np.linalg.norm(RV, axis=1, keepdims=True), 1e-6); RC = ref['chars']
     cache = {}
 
@@ -489,7 +489,7 @@ def ref_matcher(store):
             sim = RV @ v; o = np.argsort(-sim)[:6]
             alt = [j for j in o[1:] if RC[j] != RC[o[0]]]
             b1 = float(sim[o[0]]); b2 = float(sim[alt[0]]) if alt else 0.0
-            cache[h] = str(RC[o[0]]) if ((b1 >= TH and b1 - b2 >= MARGIN) or (b1 >= TH2 and b1 - b2 >= MARGIN2)) else None
+            cache[h] = (str(RC[o[0]]) if ((b1 >= TH and b1 - b2 >= MARGIN) or (b1 >= TH2 and b1 - b2 >= MARGIN2)) else None, b1 >= SURE and b1 - b2 >= SURE_MARGIN)
         return cache[h]
     return f
 
@@ -501,10 +501,11 @@ def simple_table(path, store):
     out = {}; n = 0; src = collections.Counter()
     for k, s in shapes.items():
         if not s: out[k] = ' '; continue
-        ch = learned.get(hkey(s))
+        ch = learned.get(hkey(s)); rc, sure = rm(s)
+        if ch is not None and sure and canon(rc) != canon(ch): ch = None; src['見本と食い違って捨てた'] += 1      # 「（」を「8」・「）」を「コ」と覚え違えていて、12/20 から発売票数が1レースも読めなかった（12/28）
         if ch is not None: src['前の日'] += 1
         else:
-            ch = rm(s)
+            ch = rc
             if ch is not None: src['見本'] += 1
         if ch is None or BLANK.search(ch):
             ch = f'(cid:{100000 + n})'; n += 1; src['読めない・丸数字'] += 1
