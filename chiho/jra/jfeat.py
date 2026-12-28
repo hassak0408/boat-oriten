@@ -158,6 +158,19 @@ def up_from_ses(ses):
     return U[UPC]
 
 
+LAST4 = os.environ.get('JRA_LAST4', '0') == '1'      # 検証計画 CR1：角に4コーナーが無いレース（2周するレース）の最後のコーナーを、結果のページの通過から入れる
+
+
+def last4_from_ses(ses):
+    """jra/ses（JRAのレース結果のページ）の「通過」の4コーナーの位置：{(年月日, 場, R, 馬番): 位置}（検証計画 CR1）"""
+    fs = sorted(glob.glob(f'{ses}/*/*.csv.gz')) if ses and os.path.isdir(ses) else []
+    if not fs: return {}
+    U = pd.concat([pd.read_csv(f, dtype=str, keep_default_na=False, usecols=['年月日', '場', 'R', '馬番', '通過']) for f in fs], ignore_index=True)
+    U['p4'] = num(U['通過'].str.extract(r'"4":\s*(\d+)')[0]); U['R'] = num(U['R']); U['馬番'] = num(U['馬番'])
+    U = U[U['p4'].notna() & U['R'].notna() & U['馬番'].notna()]
+    return dict(zip(zip(U['年月日'], U['場'], U['R'].astype(int), U['馬番'].astype(int)), U['p4'].astype(float)))
+
+
 def horse_table(hdir):
     """jra/horse（JRAの馬のページ。ped.py）：馬ID → 父・母・母父"""
     fs = sorted(glob.glob(f'{hdir}/*.csv.gz')) if hdir and os.path.isdir(hdir) else []
@@ -261,10 +274,13 @@ def build(root, card=None, verbose=True, years=None, ses=None, ped=False):
     H['着率'] = H['着x'] / H['n']
     cl = {k: corner_lists(v) for k, v in zip(map(tuple, R[KEY].values), R['角'])}
     first, last = [], []
+    p4 = last4_from_ses(ses if ses is not None else os.path.join(os.path.dirname(os.path.normpath(root)), 'ses')) if LAST4 else None
     for k, b in zip(map(tuple, H[KEY].values), H['馬番']):
         d = cl.get(k, {})
         f = d[min(d)] if d else []; l = d[max(d)] if d else []
-        first.append(f.index(b) + 1 if b in f else np.nan); last.append(l.index(b) + 1 if b in l else np.nan)
+        first.append(f.index(b) + 1 if b in f else np.nan)
+        if p4 is not None and 4 not in d: last.append(p4.get((k[0], k[1], int(k[2]), int(b)), np.nan))      # 2コーナーを最後のコーナーと取り違えない
+        else: last.append(l.index(b) + 1 if b in l else np.nan)
     H['初角'] = first; H['終角'] = last
     H['初角率'] = H['初角'] / H['n']; H['終角率'] = H['終角'] / H['n']
     H['先頭'] = (H['初角'] == 1).astype(float).where(H['初角'].notna())
