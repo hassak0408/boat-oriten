@@ -267,6 +267,21 @@ if _bf3.get('値') and (_bf3.get('使う') or os.environ.get('CHIHO_KN2') == '1'
     _old3 = TE['p3'].copy(); TE['p3'] = TE['p3'] * np.asarray(_bf3['値'])[_b3]
     TE['p3'] = (TE['p3'] * np.minimum(3, TE['n']) / TE.groupby(KEY)['p3'].transform('sum')).clip(1e-4, 0.97)
     log('3着内の帯の直し', '3着内の見込みの動き 平均', round(float((TE['p3'] - _old3).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p3'] - _old3).abs().max()) * 100, 1))
+# 騎手のずれの直し（検証計画 KZ5 の (イ)）：騎手×地域ごとの、その日より前の365日の「来た数÷見込みの和」のずれを、帯の直しのあとの3着内に掛ける（1着は変えない）。直す前の見込みは一覧に p3前 で残す
+_jzf = NFIX.get('騎手のずれの直し') or {}
+if _jzf and (_jzf.get('使う') or os.environ.get('CHIHO_KZ5') == '1'):
+    _p3b = TE['p3'].copy()
+    try:
+        import kishu_zure
+        _jt, _jm = kishu_zure.theta(store, H, today, int(_jzf.get('日数', 365)), float(_jzf.get('足す数', 50)))
+        _jk = kishu_zure.jkey(TE['騎'], TE['競馬場']).map(_jt).fillna(0.0).astype(float)
+        _q3 = _p3b.clip(1e-4, 0.97); _q3 = 1 / (1 + np.exp(-(np.log(_q3 / (1 - _q3)) + _jk)))
+        for _ in range(8): _q3 = (_q3 * np.minimum(3, TE['n']) / _q3.groupby([TE[k] for k in KEY]).transform('sum')).clip(1e-4, 0.97)
+        if not np.isfinite(_q3).all(): raise ValueError('数でない見込みが出た')
+        TE['p3前'] = _p3b; TE['騎直'] = _jk; TE['p3'] = _q3
+        log('騎手のずれの直し', _jm, '／今日の騎手で値のある馬', int((_jk != 0).sum()), '／', len(TE), '頭・3着内の見込みの動き 平均', round(float((TE['p3'] - _p3b).abs().mean()) * 100, 2), 'ポイント・最大', round(float((TE['p3'] - _p3b).abs().max()) * 100, 1))
+    except Exception as _e:
+        TE['p3'] = _p3b; TE = TE.drop(columns=[c for c in ('p3前', '騎直') if c in TE]); log('騎手のずれの直し', 'できなかった（直さずに続ける）', repr(_e)[:200])
 # 能力検査の直し（検証計画 AB1・AB2）：盛岡・水沢で「能検のあとの最初のレース」の馬の1着の見込みに exp(値・材料) を掛けて足して1に直す。3着内は変えない。能検の中身はページの印に使う
 TE['能検'] = None
 _abf = NFIX.get('能検の直し') or {}
@@ -376,6 +391,8 @@ for (place, ymd, rno), g in sorted(TE.groupby(KEY), key=lambda kv: (order.get(kv
     _tv = lambda r, c: None if c not in r or pd.isna(r[c]) else round(float(r[c]), 2)
     hs = [dict(p1=round(float(r['p1']), 5), **({'f': round(float(r['f']), 4)} if 'f' in r and r['f'] == r['f'] else {}), 型=r['型'], **({'理由': r['理由']} if r['型'] and isinstance(r.get('理由'), str) and r.get('理由') else {}), 馬番=int(r['馬番']), 馬名=r['馬名'], 指数=_ix(r['p1']), タイム平均=_tv(r, '指数平均3'), タイム最高=_tv(r, '指数最高3'), 三着内=round(float(r['p3']) * 100), 連対=round(float(r['p2']) * 100), 一着=round(float(r['p1']) * 100), 脚質=r['脚質'], 印=r['印'], 向き=r['向き'],
                逃げ見込み=round(float(r['p先頭']) * 100), 先行見込み=round(float(r['p先行']) * 100), 乗替区分=str(r['乗替区分']), **({'出遅れ癖': True} if r.get('出遅れ5', 0) >= 2 else {}), **({'能検': r['能検']} if isinstance(r.get('能検'), dict) else {}), 来た場=(r.get('前場') if (r['印'] == 'ほかの地方から初戦' and isinstance(r.get('前場'), str)) else '')) for _, r in g.iterrows()]
+    if '騎直' in g:      # 騎手のずれの直し（KZ5）を掛けた日：直す前の3着内と、掛けた値を残す（次の日からのずれは直す前の見込みで数える）
+        for _h, _a, _b in zip(hs, g['p3前'], g['騎直']): _h['p3前'] = round(float(_a), 4); _h['騎直'] = round(float(_b), 4)
     tp = top_pairs(g)
     _w1 = NFIX.get('ワイドの3着内の直し') or {}
     if WCAL and (_w1.get('使う') or os.environ.get('CHIHO_WP1') == '1'):      # 3着内の見込みも使う（検証計画 WP1）
