@@ -141,6 +141,20 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .pairs { padding: 8px 12px 10px; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px }
 .pairs b { font-family: var(--f-num); color: var(--ink); font-weight: 600 }
 .empty { color: var(--muted); padding: 20px 4px }
+/* 窓口で使う早見表（検証計画 KG1）：ページの「順」（3着内の見込みの順）× 窓口の人気 → 3着内に来た率・2着までに来た率 */
+.haya { margin: 10px 0 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden }
+.haya summary { padding: 9px 12px; font-weight: 800; font-size: .92rem; cursor: pointer }
+.haya .hb { padding: 0 12px 11px }
+.haya p { margin: 0 0 7px; font-size: .84rem; line-height: 1.55; overflow-wrap: anywhere }
+.haya table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .84rem }
+.haya th, .haya td { border-top: 1px solid var(--line); padding: 5px 2px; text-align: center; font-weight: 600 }
+.haya thead th { border-top: 0; color: var(--muted); font-size: .74rem }
+.haya tbody th { text-align: left; white-space: nowrap }
+.haya td b { font-family: var(--f-num); font-size: 1rem; display: block; line-height: 1.25 }
+.haya td span { font-family: var(--f-num); font-size: .7rem; color: var(--muted); display: block; line-height: 1.25 }
+.haya td.hi { background: var(--turf-soft) }
+.haya td.hi b { color: var(--turf) }
+.haya .hs { margin: 8px 0 0; color: var(--muted); font-size: .76rem }
 /* 昼の見直し（検証計画 EM1）：直したレースの印、馬体重の増減、朝からの変わり */
 .rh .mid { font-size: .74rem; font-weight: 700; color: var(--card); background: var(--turf); border-radius: 6px; padding: 1px 7px }
 .tag.wt { font-family: var(--f-num) }
@@ -154,6 +168,14 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
   <header class="top">
     <h1>__TITLE__</h1>
     <div class="sub" id="made"></div>
+    <details class="haya" id="haya" open>
+      <summary>窓口で使う早見表（3着内に来た率）</summary>
+      <div class="hb">
+        <p>表の「順」と、窓口の人気を合わせて見ます。太字が3着内（ワイド）、下が2着まで（馬連）です。</p>
+        <table><thead><tr><th scope="col"></th><th scope="col">1〜3番人気</th><th scope="col">4〜6番人気</th><th scope="col">7番人気〜</th></tr></thead><tbody><tr><th scope="row">順 1</th><td class="hi"><b>75%</b><span>2着まで 63%</span></td><td><b>39%</b><span>2着まで 25%</span></td><td>—</td></tr><tr><th scope="row">順 2〜3</th><td class="hi"><b>60%</b><span>2着まで 43%</span></td><td><b>38%</b><span>2着まで 23%</span></td><td><b>22%</b><span>2着まで 12%</span></td></tr><tr><th scope="row">順 4〜5</th><td><b>48%</b><span>2着まで 32%</span></td><td><b>31%</b><span>2着まで 16%</span></td><td><b>18%</b><span>2着まで 8%</span></td></tr><tr><th scope="row">順 6〜</th><td><b>37%</b><span>2着まで 23%</span></td><td><b>21%</b><span>2着まで 11%</span></td><td><b>8%</b><span>2着まで 4%</span></td></tr></tbody></table>
+        <p class="hs">盛岡・水沢・園田・姫路・笠松の2021〜26年、25,318レース。2021〜23年と2024〜26年でほぼ同じでした。「—」は数が少なく、はっきりしません。ほかの場では確かめていません。</p>
+      </div>
+    </details>
     <details class="how">
       <summary>見方</summary>
       <ul>
@@ -203,6 +225,11 @@ if (DATA['レース'].some(r => r['馬'].some(h => h['型']))) document.getEleme
 if (DATA['昼の見直し']) document.getElementById('midhow').hidden = false;
 document.getElementById('made').textContent = '計算した時刻 ' + DATA['作った時刻'] + (DATA['昼の見直し'] ? '・昼の見直し ' + DATA['昼の見直し']['時刻'] : '') + '・' + DATA['レース'].length + 'レース';
 
+(() => {      // 早見表をたたんだら、次に開いたときもたたんだまま（端末の中だけに覚える）
+  const d = document.getElementById('haya'); if (!d) return;
+  try { if (localStorage.getItem('nar-haya') === 'closed') d.open = false; } catch (e) {}
+  d.addEventListener('toggle', () => { try { localStorage.setItem('nar-haya', d.open ? 'open' : 'closed'); } catch (e) {} });
+})();
 let mode = 'share';
 let fold = false;      // 「次のレースへ」を押したら、終わったレースをたたむ
 try { const m = localStorage.getItem('nar-rank-mode'); if (m === 'share' || m === 'prob') mode = m; } catch (e) {}
