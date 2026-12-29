@@ -1,25 +1,25 @@
 import pandas as pd, numpy as np, sys, glob, json, io, contextlib, re
-sys.path.insert(0,'/tmp/scr')
+sys.path.insert(0,'/home/claude/boat-oriten/chiho/work')
 with contextlib.redirect_stdout(io.StringIO()):
-    from kz1_main import cmp,F4,num
-    import kz4
-S='/home/claude/chiho-keiba'; H=kz4.H; rng=np.random.default_rng(11)
+    from kz1 import cmp,F4,num
+    import kz1_pairs
+S='/home/claude/chiho-keiba'; H=kz1_pairs.H; rng=np.random.default_rng(11)
 print('(c2) 中島騎手の馬を入れた組（相手はほかの全部の馬。同じ人気の組み合わせの帯とくらべる）')
 H['中']=H['騎手名']=='中島龍'; H['吉']=H['騎手名']=='吉原寛'
 def pairs1(D,key):
     rows=[]
     for r,g in D.groupby('rid'):
-        if r not in kz4.hw or r not in kz4.hu or not g[key].any(): pass
-        if r not in kz4.hw or r not in kz4.hu: continue
+        if r not in kz1_pairs.hw or r not in kz1_pairs.hu or not g[key].any(): pass
+        if r not in kz1_pairs.hw or r not in kz1_pairs.hu: continue
         v=list(zip(g['番'],g['人'],g[key],g['日']))
         for i in range(len(v)):
             for k in range(i+1,len(v)):
-                a,b=v[i],v[k]; q=(r,min(a[0],b[0]),max(a[0],b[0])); p=sorted((kz4.bd(a[1]),kz4.bd(b[1])))
-                rows.append((a[3],f'{p[0]}{p[1]}',a[2] or b[2],kz4.W.get(q,0),kz4.U.get(q,0),q in kz4.W,q in kz4.U,min(a[1],b[1]),(a[1] if a[2] else b[1]) if (a[2] or b[2]) else 0,(b[1] if a[2] else a[1]) if (a[2] or b[2]) else 0))
+                a,b=v[i],v[k]; q=(r,min(a[0],b[0]),max(a[0],b[0])); p=sorted((kz1_pairs.bd(a[1]),kz1_pairs.bd(b[1])))
+                rows.append((a[3],f'{p[0]}{p[1]}',a[2] or b[2],kz1_pairs.W.get(q,0),kz1_pairs.U.get(q,0),q in kz1_pairs.W,q in kz1_pairs.U,min(a[1],b[1]),(a[1] if a[2] else b[1]) if (a[2] or b[2]) else 0,(b[1] if a[2] else a[1]) if (a[2] or b[2]) else 0))
     return pd.DataFrame(rows,columns=['日','帯','両','ワ','馬','ワ中','馬中','上人','騎人','相人'])
 for per in 'AB':
-    Q=pairs1(H[H['期']==per],'中'); kz4.pcmp(Q[(Q['相人']<=5)|(~Q['両'])],f'{per} 中島＋1〜5番人気')
-    kz4.pcmp(Q[((Q['騎人']>=4)&(Q['相人']<=5))|(~Q['両'])],f'{per} 中島が4番人気〜＋1〜5番人気')
+    Q=pairs1(H[H['期']==per],'中'); kz1_pairs.pcmp(Q[(Q['相人']<=5)|(~Q['両'])],f'{per} 中島＋1〜5番人気')
+    kz1_pairs.pcmp(Q[((Q['騎人']>=4)&(Q['相人']<=5))|(~Q['両'])],f'{per} 中島が4番人気〜＋1〜5番人気')
 print('(g) AIの直し（f）を入れた1着の見込みと実際')
 G=pd.concat([pd.read_csv(f'{S}/data/exp/nk_z2o_g1_pred_{y}.csv.gz') for y in range(2021,2027)]); G=G[G['競馬場'].str.contains('金沢')].copy(); G['日']=G['競走年月日'].astype(str); G['rid']=G['日']+'_'+G['レース番号'].astype(int).astype(str).str.zfill(2); G['番']=G['馬番'].astype(float)
 G['e']=G['pm']*np.exp(G['f']); G['pa']=G['e']/G.groupby('rid')['e'].transform('sum'); G['pmn']=G['pm']/G.groupby('rid')['pm'].transform('sum')

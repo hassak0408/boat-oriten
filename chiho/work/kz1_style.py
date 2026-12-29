@@ -1,6 +1,6 @@
 import pandas as pd, numpy as np, re, sys
-sys.path.insert(0,'/tmp/scr')
-from kz1_main import H,R,P,cmp,F4,num
+sys.path.insert(0,'/home/claude/boat-oriten/chiho/work')
+from kz1 import H,R,P,cmp,F4,num
 def parse(s):
     out=[]; 
     for t in re.findall(r'\*?\d+',s.replace('（','(').replace('）',')')): out.append(t)

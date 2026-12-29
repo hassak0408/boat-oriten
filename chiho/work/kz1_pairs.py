@@ -1,7 +1,7 @@
 import pandas as pd, numpy as np, sys, glob, json, io, contextlib
-sys.path.insert(0,'/tmp/scr')
+sys.path.insert(0,'/home/claude/boat-oriten/chiho/work')
 with contextlib.redirect_stdout(io.StringIO()):
-    from kz1_main import cmp,F4,num
+    from kz1 import cmp,F4,num
 H=pd.read_pickle('/tmp/kz_h3.pkl'); P=pd.read_pickle('/tmp/kz_p.pkl'); P['日']=P['競走年月日'].str.replace(r'\D','',regex=True); P['rid']=P['日']+'_'+P['レース番号'].str.zfill(2); P=P.set_index('rid')
 rng=np.random.default_rng(5)
 print('(h) 年ごとの最初と最後の日',H.groupby('年')['日'].agg(['min','max']).tail(5).to_dict('index'))
