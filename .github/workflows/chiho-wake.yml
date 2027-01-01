@@ -66,5 +66,7 @@ jobs:
           # jra-pick は日付を渡さない（空＝今日）。日付を渡すと、締切前のオッズの記録（jra-odds）を動かす段がとばされる（11/28 に気づいた）
           gh workflow run jra-pick.yml -R "$REPO" && echo "jra-pick を動かした（今日 $DAY）" || echo "jra-pick を動かせなかった"
           gh workflow run chiho-extra.yml -R "$REPO" && echo "chiho-extra を動かした" || echo "chiho-extra を動かせなかった"
+          # 月曜は、地方の全部の場での週1回の学び（chiho-zen）も動かす。できた物は次の日の朝から使われる（予約の cron は何時間も遅れるので、ここから動かす）
+          if [ "$(TZ=Asia/Tokyo date +%u)" = 1 ]; then gh workflow run chiho-zen.yml -R "$REPO" && echo "chiho-zen を動かした" || echo "chiho-zen を動かせなかった"; fi
           gh workflow run chiho-wake.yml -R "$REPO" -f at="$NEXT"
           echo "次の起きる時刻 $NEXT"

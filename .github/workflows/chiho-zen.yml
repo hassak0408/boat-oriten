@@ -1,10 +1,9 @@
 # 地方の全部の場（帯広を除く14場）で、週1回 AI に学ばせる（検証計画 LD2）。学んだ物は非公開のリポジトリ hassak0408/chiho-keiba の枝 model に置く（毎回1つの記録に置きかえる。main は太らせない）。
 #   朝の一覧（chiho-pick・chiho-extra の pipe.py）は、ここで学んだ物を読んで見込みを出す。学びに失敗した週は、前の週の物がそのまま使われる。
 #   ここの記録（ログ）に出すのは、まとめの数字だけ。
+#   動かすのは chiho-wake（月曜の朝 6:30）。予約（cron）は、このリポジトリでは何時間も遅れるので使わない。
 name: chiho-zen
 on:
-  schedule:
-    - cron: '23 12 * * 0'      # 日曜 21:23（日本時間）
   workflow_dispatch:
     inputs:
       branch:

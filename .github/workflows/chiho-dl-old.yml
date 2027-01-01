@@ -1,6 +1,7 @@
 # 地方競馬情報サイトの月ごとのデータ（レース情報、全部の場）のうち、2016年より前の分を落として、非公開のリポジトリ hassak0408/chiho-keiba の枝 old に置く（学びのための昔のデータ。検証計画 LD3）。
-#   手で動かすだけ。1つの月のファイルは1回だけ読み、1回ごとに20秒あける（chiho/dl.py。2016年からの分を取った時と同じ）。もう取ってある月は読まない。
+#   手で動かすだけ。1つの月のファイルは1日1回まで、1回ごとに20秒あける（chiho/dl.py。2016年からの分を取った時と同じ）。もう取ってある月は読まない。
 #   main は太らせない（毎朝のワークフローが取り出す分を増やさないため）。
+#   at を書くと、その時刻（日本時間）まで眠ってから始める（日をまたいで取り直す時のため）。next=yes なら、取り終わったあと LD3 の試し（nk_ld3.py）を6年分動かす。
 name: chiho-dl-old
 on:
   workflow_dispatch:
@@ -9,13 +10,37 @@ on:
         description: 'レース情報の月（YYYYMM か YYYYMM-YYYYMM、空白区切り）'
         required: true
         default: '200501-201512'
+      at:
+        description: '始める時刻（日本時間 YYYYMMDDHHMM）。空ならすぐ'
+        required: false
+        default: ''
+      next:
+        description: 'yes なら、取り終わったあと LD3 の試しを6年分動かす（dry なら動かさずに書くだけ）'
+        required: false
+        default: ''
 permissions:
   contents: read
+  actions: write
 concurrency:
   group: chiho-dl-old
   cancel-in-progress: false
 jobs:
+  wait:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: 時刻まで眠る
+        env:
+          AT: ${{ inputs.at }}
+        run: |
+          if [ -z "$AT" ]; then echo "すぐ始める"; exit 0; fi
+          if ! [[ "$AT" =~ ^[0-9]{12}$ ]]; then echo "時刻の書き方が違う"; exit 1; fi
+          t=$(TZ=Asia/Tokyo date -d "${AT:0:4}-${AT:4:2}-${AT:6:2} ${AT:8:2}:${AT:10:2}" +%s); left=$(( t - $(date +%s) )); echo "あと $(( left / 60 )) 分"
+          if [ "$left" -gt 20700 ]; then echo "先すぎる（5時間45分まで）"; exit 1; fi
+          if [ "$left" -gt 0 ]; then sleep "$left"; fi
+          TZ=Asia/Tokyo date
   dl:
+    needs: wait
     runs-on: ubuntu-latest
     timeout-minutes: 340
     steps:
@@ -59,3 +84,19 @@ jobs:
           T=$(git write-tree); C=$(git commit-tree "$T" -m "地方の昔のデータ（2015年まで、全部の場） $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')")
           for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/old"; then exit 0; fi; sleep 10; done
           echo "置けなかった"; exit 1
+  next:
+    needs: dl
+    if: inputs.next != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: LD3 の試しを動かす
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          NEXT: ${{ inputs.next }}
+        run: |
+          for y in 2021 2022 2023 2024 2025 2026; do
+            if [ "$NEXT" = yes ]; then gh workflow run chiho-exp.yml -R "$REPO" -f script=nk_ld3.py -f args="$y" && echo "動かした $y" || echo "動かせなかった $y"; sleep 3
+            else echo "（試し）$y"; gh api "repos/$REPO/actions/workflows/chiho-exp.yml" -q .state; fi
+          done
