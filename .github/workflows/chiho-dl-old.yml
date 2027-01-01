@@ -54,7 +54,8 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           export GIT_INDEX_FILE=/tmp/old.idx
-          git --work-tree=/tmp/old add -A
+          git config core.sparseCheckout false      # 一部だけ取り出した置き場だと、ほかの名前のファイルを足せないので切る（2027-01-01 はこれで失敗した）
+          git --work-tree=/tmp/old add -A --sparse
           T=$(git write-tree); C=$(git commit-tree "$T" -m "地方の昔のデータ（2015年まで、全部の場） $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')")
           for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/old"; then exit 0; fi; sleep 10; done
           echo "置けなかった"; exit 1
