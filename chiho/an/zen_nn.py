@@ -3,7 +3,7 @@
 （相手の顔ぶれを見る）。学ぶのは jax（GitHub の方）、見込みを出すのは numpy だけ（朝は jax が要らない）。"""
 import numpy as np, pandas as pd
 CAT = ['場c', '馬場c', '天候c', '性c']; NMAX = 18
-BEST = dict(epochs=12, lr=3e-3, wd=1e-2, drop=.3, hid=(256, 128, 64), batch=256)      # 2020年だけで選んだ作り（nk_nn0.py。検証計画 NN1）
+BEST = dict(epochs=12, lr=3e-3, wd=1e-2, drop=.3, hid=(512, 256, 64), batch=256)      # 2020年だけで選んだ作り（nk_nn0.py。検証計画 NN1）
 
 
 def _norm_ppf(p):
