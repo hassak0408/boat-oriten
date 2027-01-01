@@ -52,6 +52,8 @@ def build_hist(all_dir, extra=None, verbose=True):
         p = extra['P']; ws.append(p[p['単勝組番'] != ''][KEY].drop_duplicates())
     if extra.get('H') is not None: hs.append(prep_h(extra['H']))
     if extra.get('T') is not None: hs.append(prep_h(extra['T'], predict=True))
+    # 0行の表（まだ結果の無い月など）はつながない。つなぐと新しい pandas では秒の列が数でなくなり、差・指数の材料が使えなくなる（2027-01-01 の朝の失敗）
+    rs = [x for x in rs if len(x)]; ws = [x for x in ws if len(x)]; hs = [x for x in hs if len(x)]
     R = pd.concat(rs, ignore_index=True).drop_duplicates(KEY, keep='last'); W = pd.concat(ws, ignore_index=True).drop_duplicates()
     H = pd.concat(hs, ignore_index=True).drop_duplicates(KEY + ['馬番'], keep='last'); del hs, rs, ws
     log('読み込み', 'レース', len(R), '頭', len(H))
