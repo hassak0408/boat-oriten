@@ -9,7 +9,8 @@ GROUPS = {1: (['名古屋'], ['名古屋', '金沢']),                       # �
           2: (['金沢'], ['名古屋', '金沢']),
           3: (['佐賀', '高知'], ['佐賀', '高知']),
           4: (['門別'], ['門別']),
-          5: (['大井', '川崎', '船橋', '浦和'], ['大井', '川崎', '船橋', '浦和'])}   # 2〜5 は研究の記録（AIが窓口のオッズに足せるか）。ばんえいは入れない
+          5: (['大井', '川崎', '船橋', '浦和'], ['大井', '川崎', '船橋', '浦和']),
+          6: (['盛岡', '水沢', '園田', '姫路', '笠松'], ['盛岡', '水沢', '園田', '姫路', '笠松'])}      # 6＝5場（過ぎた日の一覧を、その日より前のデータだけで作り直す確かめ用）   # 2〜5 は研究の記録（AIが窓口のオッズに足せるか）。ばんえいは入れない
 store, gno, day, out = sys.argv[1], int(sys.argv[2]), sys.argv[3], sys.argv[4]
 PRED, LEARN = GROUPS[gno]
 tmp = tempfile.mkdtemp(); n = 0
@@ -33,7 +34,7 @@ RL.to_csv(f'{tmp}/daily/{day}/race_racelist_am.csv.gz', index=False, compression
 HL.to_csv(f'{tmp}/daily/{day}/race_horselist_am.csv.gz', index=False, compression='gzip')
 print('予想する場', PRED, '学ぶ場', LEARN, '馬の行（今日より前）', n, '今日のレース', RL['レース番号'].nunique(), flush=True)
 os.makedirs(f'{out}/data/picks', exist_ok=True)
-os.environ['CHIHO_DATA'] = tmp; os.environ['CHIHO_ALL'] = f'{store}/data_all'
+os.environ['CHIHO_DATA'] = tmp; os.environ['CHIHO_ALL'] = f'{store}/data_all'; os.environ['CHIHO_STORE'] = store
 import hist_all; hist_all.FIVE = list(LEARN)
 sys.argv = ['pipe.py', out, day]
 runpy.run_path(f'{HERE}/pipe.py', run_name='__main__')

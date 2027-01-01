@@ -181,7 +181,19 @@ FE3P0 = list(FE3P)      # 型の f は今の材料のまま（★ などのし�
 FE3P = FE3P + RTF       # 順を学ぶモデルにだけ、ローテーションと馬場の材料を足す（RT1。RTF が空なら今のまま）
 BIG = dict(max_leaf_nodes=63, min_samples_leaf=200, learning_rate=0.05, max_iter=2000, l2_regularization=1.0, n_iter_no_change=30)
 SMALL = dict(max_leaf_nodes=15, min_samples_leaf=1500, learning_rate=0.05, max_iter=500)
-for tgt, col, FE, P, rows, seeds in ((('3着内', 'p3', FE3, BIG, TRN, (0, 1, 2) if SOFT else (0,)),) + ((('勝', 'p1', FE3, BIG, TRN, (0,)),) if not SOFT else ()) +
+# 地方の全部の場（14場）で週1回学んだモデル（検証計画 LD2）。使えるときは、3着内・順・着差のモデルを毎朝学ぶ代わりに、それで見込みを出す（値は nar_fix.json の「全部の場で学ぶ」の「値」に替える）。使えないときは今の形
+_zen = None; _ZN = NFIX.get('全部の場で学ぶ') or {}
+if SOFT and _ZN.get('値') and (_ZN.get('使う') or os.environ.get('CHIHO_ZEN') == '1') and os.environ.get('CHIHO_ZEN') != '0':
+    try:
+        import zen
+        _mp = os.environ.get('CHIHO_MODEL') or '/tmp/zen_model'
+        if not os.path.exists(f'{_mp}/meta.json'): zen.fetch(os.environ.get('CHIHO_STORE') or store, _mp)
+        _zen, _zm0 = zen.predict(_mp, TE, today)
+        _vk = '値' if TE['競馬場'].astype(str).str.strip().isin(['盛岡', '水沢', '園田', '姫路', '笠松']).all() or not _ZN.get('値（外の場）') else '値（外の場）'; NFIX = {**NFIX, **_ZN[_vk]}
+        log('全部の場で学んだモデルを使う', _zm0, '／直しは', _vk)
+    except Exception as _e:
+        _zen = None; log('全部の場で学んだモデルは使えない（今の形で作る）', repr(_e)[:300])
+for tgt, col, FE, P, rows, seeds in (((('3着内', 'p3', FE3, BIG, TRN, (0, 1, 2) if SOFT else (0,)),) if _zen is None else ()) + ((('勝', 'p1', FE3, BIG, TRN, (0,)),) if not SOFT else ()) +
                                      (('先頭', 'p先頭', FES, SMALL, TRN[TRN['初角'].notna()], (0,)), ('先行', 'p先行', FES, SMALL, TRN[TRN['初角'].notna()], (0,)))):
     FE = [c for c in FE if rows[c].nunique(dropna=True) >= 2]
     cat = [FE.index(c) for c in ['場c', '馬場c', '天候c', '性c'] if c in FE]
@@ -190,7 +202,9 @@ for tgt, col, FE, P, rows, seeds in ((('3着内', 'p3', FE3, BIG, TRN, (0, 1, 2)
         m = HistGradientBoostingClassifier(early_stopping=True, validation_fraction=0.1, random_state=sd, categorical_features=cat, **P)
         m.fit(rows[FE], rows[tgt]); ps.append(m.predict_proba(TE[FE])[:, 1]); log('モデル', tgt, '乱数', sd, '回数', m.n_iter_)
     TE[col] = np.mean(ps, axis=0)
-if SOFT:      # 1着と3着内：レースの中で1〜3着の順を学ぶ（jsoft.py）
+if _zen is not None:
+    for _c, _v in _zen.items(): TE[_c] = _v
+if SOFT and _zen is None:      # 1着と3着内：レースの中で1〜3着の順を学ぶ（jsoft.py）
     F = [c for c in FE3P if TRN[c].nunique(dropna=True) >= 2]
     A = TRN.assign(年月日=TRN['競走年月日'], 場=TRN['競馬場'], R=TRN['レース番号'], 着=pd.to_numeric(TRN['着'], errors='coerce'))
     B = TE.assign(年月日=TE['競走年月日'], 場=TE['競馬場'], R=TE['レース番号'])
@@ -246,12 +260,12 @@ H['戦目'] = H['五場走数'] + 1
 H['組'] = np.where(H['来かた'].notna() & (H['戦目'] <= 3), H['来かた'].astype(str) + H['戦目'].astype(int).astype(str), '')
 TE = TE.drop(columns=[c for c in ('組', '来かた', '戦目') if c in TE]).merge(H.loc[H['予測'], KEY + ['馬番', '組', '来かた', '戦目']], on=KEY + ['馬番'], how='left')
 if USE3:
-    fix = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'origin_fix.json'), encoding='utf-8'))['掛ける値']
+    _ofv = (NFIX.get('来かたの直し') if _zen is not None else None) or json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'origin_fix.json'), encoding='utf-8'))
+    fix = _ofv['掛ける値']
     TE['p3'] = TE['p3'] * TE['組'].map(fix).fillna(1.0)
     TE['p3'] = (TE['p3'] * np.minimum(3, TE['n']) / TE.groupby(KEY)['p3'].transform('sum')).clip(upper=0.97)
 # 来た場（南関東の4場）ごとの直し（検証計画 TN2。値は2021〜2026年で決めた）：5場での1戦目で、ほかの地方から来た馬の前の場ごとに、1着・3着内の見込みに掛ける
 if USE3:
-    _ofv = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'origin_fix.json'), encoding='utf-8'))
     _v1, _v3 = _ofv.get('1着の掛ける値（来た場）', {}), _ofv.get('3着内の掛ける値（来た場）', {})
     if (_v1 or _v3) and '前場' in TE:
         _first = ((TE['来かた'] == 'ほかの地方') & (TE['戦目'] == 1)).values; _fr = TE['前場'].astype(str)
@@ -273,7 +287,7 @@ if _jzf and (_jzf.get('使う') or os.environ.get('CHIHO_KZ5') == '1'):
     _p3b = TE['p3'].copy()
     try:
         import kishu_zure
-        _jt, _jm = kishu_zure.theta(store, H, today, int(_jzf.get('日数', 365)), float(_jzf.get('足す数', 50)))
+        _jt, _jm = kishu_zure.theta(store, H, today, int(_jzf.get('日数', 365)), float(_jzf.get('足す数', 50)), _jzf.get('元表', 'kishu_zure_base.csv.gz'))
         _jk = kishu_zure.jkey(TE['騎'], TE['競馬場']).map(_jt).fillna(0.0).astype(float)
         _q3 = _p3b.clip(1e-4, 0.97); _q3 = 1 / (1 + np.exp(-(np.log(_q3 / (1 - _q3)) + _jk)))
         for _ in range(8): _q3 = (_q3 * np.minimum(3, TE['n']) / _q3.groupby([TE[k] for k in KEY]).transform('sum')).clip(1e-4, 0.97)
@@ -332,7 +346,12 @@ TE['順位'] = TE.groupby(KEY)['p3'].rank(ascending=False, method='first').astyp
 # 勝ちきり度＝1着の見込み÷3着内の見込み（3着内に来たとき1着になる割合の見込み。kachikiri.py で合い方を確かめた）
 TE['勝ちきり度'] = TE['p1'] / TE['p3']
 # 連対（2着内）の見込み：1着の見込みからハービル（その馬が1着、またはほかの馬が1着のあとで2着）、rentai_calib.json で直す（検証計画 R1）
-_rc = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rentai_calib.json')
+def _calf(nm):      # 直しの表。全部の場で学んだモデルの時は、それ用の物（名前に _zen が付く）があれば使う
+    d = os.path.dirname(os.path.abspath(__file__)); z = os.path.join(d, nm.replace('.json', '_zen.json'))
+    return z if _zen is not None and os.path.exists(z) else os.path.join(d, nm)
+
+
+_rc = _calf('rentai_calib.json')
 _r = TE['p1'] / (1 - TE['p1']).clip(lower=1e-9)
 TE['p2'] = (TE['p1'] + TE['p1'] * (_r.groupby([TE[k] for k in KEY]).transform('sum') - _r)).clip(1e-4, 0.999)
 if os.path.exists(_rc):
@@ -349,10 +368,10 @@ if _up.any():
     log('1着≤連対≤3着内にそろえた馬', int(_up.sum()))
 TE['向き'] = np.where(TE['勝ちきり度'] >= 0.5, '頭向き', np.where(TE['勝ちきり度'] <= 0.2, 'ヒモ向き', ''))
 # 馬連の組の見込み（pair2.py の B：1着は1着の見込み、2着は3着内の見込みで割り振る。pair_calib.json で直す）
-CAL = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'pair_calib.json'), encoding='utf-8'))
+CAL = json.load(open(_calf('pair_calib.json'), encoding='utf-8'))
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'jra'))
 import jk_wide
-_wp = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wide_calib.json')
+_wp = _calf('wide_calib.json')
 WCAL = json.load(open(_wp, encoding='utf-8')) if os.path.exists(_wp) else None
 GX, GY = np.array(CAL['見込み']), np.array(CAL['直した見込み'])
 

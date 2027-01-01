@@ -1,0 +1,60 @@
+# 地方の全部の場（帯広を除く14場）で、週1回 AI に学ばせる（検証計画 LD2）。学んだ物は非公開のリポジトリ hassak0408/chiho-keiba の枝 model に置く（毎回1つの記録に置きかえる。main は太らせない）。
+#   朝の一覧（chiho-pick・chiho-extra の pipe.py）は、ここで学んだ物を読んで見込みを出す。学びに失敗した週は、前の週の物がそのまま使われる。
+#   ここの記録（ログ）に出すのは、まとめの数字だけ。
+name: chiho-zen
+on:
+  schedule:
+    - cron: '23 12 * * 0'      # 日曜 21:23（日本時間）
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: '置く枝（model＝本番、model_test＝試し）'
+        required: false
+        default: 'model'
+      end:
+        description: '学ぶ最後の日 YYYYMMDD（空なら全部。確かめで過去の形を作る時だけ）'
+        required: false
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: chiho-zen-${{ inputs.branch || 'model' }}
+  cancel-in-progress: false
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: hassak0408/chiho-keiba
+          token: ${{ secrets.CHIHO_TOKEN }}
+          path: store
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests pandas scikit-learn scipy lightgbm
+      - name: 学ぶ
+        env:
+          END: ${{ inputs.end }}
+        run: |
+          if ! [[ "$END" =~ ^[0-9]*$ ]]; then echo "日付が違う"; exit 1; fi
+          python chiho/an/zen_train.py store /tmp/zen $END
+      - name: 置く
+        working-directory: store
+        env:
+          BR: ${{ inputs.branch || 'model' }}
+        run: |
+          if ! [[ "$BR" =~ ^model(_test)?$ ]]; then echo "枝の名前が違う"; exit 1; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_INDEX_FILE=/tmp/zen.idx
+          git --work-tree=/tmp/zen add -A
+          T=$(git write-tree); C=$(git commit-tree "$T" -m "地方の全部の場で学んだモデル $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')")
+          for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/$BR"; then exit 0; fi; sleep 10; done
+          echo "置けなかった"; exit 1

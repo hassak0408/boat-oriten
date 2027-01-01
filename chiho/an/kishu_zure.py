@@ -32,9 +32,9 @@ def picks_rows(store, last, today):
     return pd.DataFrame(rows, columns=['場', '日', 'R', '番', 'p']).drop_duplicates(['場', '日', 'R', '番'], keep='last')
 
 
-def theta(store, H, today, days=365, k=50.0):
+def theta(store, H, today, days=365, k=50.0, base='kishu_zure_base.csv.gz'):
     """{騎手名|所属|地域: θ} と、記録用のことば"""
-    B = pd.read_csv(f'{store}/data/ref/kishu_zure_base.csv.gz', dtype={'key': str, '日': str})
+    B = pd.read_csv(f'{store}/data/ref/{base}', dtype={'key': str, '日': str})
     last = B['日'].max()
     lo = (pd.Timestamp(today) - pd.Timedelta(days=days)).strftime('%Y%m%d')
     P = picks_rows(store, last, today)
