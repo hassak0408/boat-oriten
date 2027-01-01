@@ -224,7 +224,7 @@ if SOFT:      # 1着 ∝ 順を学ぶモデルの1着^a × HGBの3着内^b、3�
     _s = NFIX['a'] * np.log(TE['p1'].clip(1e-6)) + NFIX['b'] * np.log(TE['p3'].clip(1e-6)) - _MG.get('e', 0.0) * _mm; _s = _s - _s.groupby(_gk).transform('max')
     TE['p1'] = np.exp(_s); TE['p1'] = TE['p1'] / TE['p1'].groupby(_gk).transform('sum')
     _q = (TE['p3順'] * np.minimum(3, TE['n']) / TE['p3順'].groupby(_gk).transform('sum')).clip(1e-4, 0.97)
-    _b = pd.Series(np.where(TE['五場走数'] == 0, TE['p3'], _q), index=TE.index); _b = (_b * np.minimum(3, TE['n']) / _b.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
+    _b = pd.Series(np.where((TE['五場走数'] == 0) & (not NFIX.get('初めての馬も順')), TE['p3'], _q), index=TE.index); _b = (_b * np.minimum(3, TE['n']) / _b.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     _e = _b ** NFIX['c'] * np.exp(-_MG.get('f', 0.0) * _mm); TE['p3'] = (_e * np.minimum(3, TE['n']) / _e.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     # 枠の付け直し（検証計画 W1）：場×枠の群（内1〜2枠・中3〜6枠・外7〜8枠）ごとの値を1着の見込みに掛けて、足して1に直す。3着内は直さない。5場のほかの場は1のまま
     _wf = NFIX.get('枠の付け直し', {}).get('1着')

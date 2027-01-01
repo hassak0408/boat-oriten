@@ -7,8 +7,8 @@ from sklearn.isotonic import IsotonicRegression
 sys.path.insert(0,'/home/claude/boat-oriten/chiho/work'); sys.path.insert(0,'/home/claude/boat-oriten/chiho/jra'); import jk_q1, jk_wide, ld2_eval as E
 AN='/home/claude/boat-oriten/chiho/an'; num=E.num; NMO=dict(method='Nelder-Mead',options=dict(xatol=1e-4,fatol=1e-7,maxiter=2000)); BB=E.BB; rd4=lambda d:{k:round(float(v),4) for k,v in d.items()}
 CW=['〜420','420〜450','450〜480','480〜510','510〜','無い']; CR=['〜0.11','0.11〜0.12','0.12〜0.13','0.13〜','無い']
-def parts(s,p1,p3,h,mg):
-    l1=np.log(np.clip(s.n1(p1),1e-6,1)); hh=s.n3(h); mm=mg-s.gs(mg)/s.n[s.G]; m3=s.n3(np.where(s.D['五場走数'].to_numpy()==0,hh,s.n3(p3))); return l1,np.log(hh),mm,np.log(m3)
+def parts(s,p1,p3,h,mg):      # 3着内の元は、その場で初めて走る馬も順を学ぶモデル（LD2c の案イ）
+    l1=np.log(np.clip(s.n1(p1),1e-6,1)); hh=s.n3(h); mm=mg-s.gs(mg)/s.n[s.G]; m3=s.n3(s.n3(p3)); return l1,np.log(hh),mm,np.log(m3)
 def soft(s,z): st=np.r_[0,np.flatnonzero(np.diff(s.G))+1]; return s.n1(np.exp(z-np.maximum.reduceat(z,st)[s.G]))
 def groups(s):
     D=s.D; w=num(D['枠番']).to_numpy(); wg=np.where(w<=2,'内（1〜2枠）',np.where(w<=6,'中（3〜6枠）','外（7〜8枠）')); wk=np.where(np.isnan(w),'',D['競馬場'].str.strip().to_numpy()+'・'+wg)
@@ -20,7 +20,7 @@ def run(s,cols,m,V=None,tn2=True):
     if fit:
         r=minimize(lambda w:float(-np.log(np.clip(soft(s,w[0]*l1+w[1]*lh-w[2]*mm)[wi],1e-6,1)).mean()),[1.,.2,.05],**NMO).x; V['a'],V['b'],e=(round(float(x),3) for x in r)
         def l3(c): q=s.n3(np.exp(c[0]*lm-c[1]*mm))[m]; return float(-(y3*np.log(q)+(1-y3)*np.log(1-q)).mean())
-        r=minimize(l3,[.75,.25],**NMO).x; V['c'],f=(round(float(x),3) for x in r); V['着差のモデル']={'e':e,'f':f}
+        r=minimize(l3,[.75,.25],**NMO).x; V['c'],f=(round(float(x),3) for x in r); V['着差のモデル']={'e':e,'f':f}; V['初めての馬も順']=True
     p=soft(s,V['a']*l1+V['b']*lh-V['着差のモデル']['e']*mm); q=s.n3(np.exp(V['c']*lm-V['着差のモデル']['f']*mm))
     if fit: t=pd.DataFrame({'k':wk[m],'y':s.y1[m],'p':p[m]}).groupby('k').sum(); V['枠の付け直し']={'1着':rd4({k:(a+50)/(b+50) for k,a,b in zip(t.index,t['y'],t['p']) if k})}
     p=s.n1(p*pd.Series(wk).map(V['枠の付け直し']['1着']).fillna(1.0).to_numpy()); X=s.D[['勝']+jk_q1.NEEDS_NAR].copy(); X['p1']=p; X['g']=s.G
