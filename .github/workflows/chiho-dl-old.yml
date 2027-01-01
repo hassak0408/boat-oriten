@@ -1,0 +1,60 @@
+# 地方競馬情報サイトの月ごとのデータ（レース情報、全部の場）のうち、2016年より前の分を落として、非公開のリポジトリ hassak0408/chiho-keiba の枝 old に置く（学びのための昔のデータ。検証計画 LD3）。
+#   手で動かすだけ。1つの月のファイルは1回だけ読み、1回ごとに20秒あける（chiho/dl.py。2016年からの分を取った時と同じ）。もう取ってある月は読まない。
+#   main は太らせない（毎朝のワークフローが取り出す分を増やさないため）。
+name: chiho-dl-old
+on:
+  workflow_dispatch:
+    inputs:
+      months:
+        description: 'レース情報の月（YYYYMM か YYYYMM-YYYYMM、空白区切り）'
+        required: true
+        default: '200501-201512'
+permissions:
+  contents: read
+concurrency:
+  group: chiho-dl-old
+  cancel-in-progress: false
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: hassak0408/chiho-keiba
+          token: ${{ secrets.CHIHO_TOKEN }}
+          path: store
+          fetch-depth: 1
+          sparse-checkout: data/ref
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests
+      - name: 前に取った分を取り出す
+        run: |
+          mkdir -p /tmp/old
+          if git -C store fetch -q --depth 1 origin old; then git -C store archive FETCH_HEAD | tar -x -C /tmp/old; ls /tmp/old/race | wc -l; else echo "まだ無い"; fi
+      - name: 落とす
+        env:
+          RACE_MONTHS: ${{ inputs.months }}
+          OUT: /tmp/old
+          VENUES: all
+          LIMIT_MIN: '300'
+        run: |
+          if ! [[ "$RACE_MONTHS" =~ ^[0-9\ -]+$ ]]; then echo "月の書き方が違う"; exit 1; fi
+          python chiho/dl.py
+      - name: 置く
+        if: always()
+        working-directory: store
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_INDEX_FILE=/tmp/old.idx
+          git --work-tree=/tmp/old add -A
+          T=$(git write-tree); C=$(git commit-tree "$T" -m "地方の昔のデータ（2015年まで、全部の場） $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')")
+          for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/old"; then exit 0; fi; sleep 10; done
+          echo "置けなかった"; exit 1
