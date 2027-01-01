@@ -2,7 +2,7 @@
 本物の一覧は上書きしない。使い方：python nk_pipetmr_zen.py STORE 日付YYYYMMDD [1＝枝 model_test の物を使う]（chiho-exp で動かす）"""
 import os, subprocess, sys
 here = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, here)
-os.environ['CHIHO_ZEN'] = '1'; store = sys.argv[1]
+os.environ['CHIHO_ZEN'] = '1'; os.environ.setdefault('CHIHO_NN', '1'); store = sys.argv[1]
 if len(sys.argv) > 3:
     os.environ['CHIHO_ZEN_AGE'] = '400'; out = os.environ['CHIHO_MODEL'] = '/tmp/zen_test'; os.makedirs(out, exist_ok=True)
     subprocess.run(['git', '-C', store, 'fetch', '-q', '--depth', '1', 'origin', 'model_test'], check=True)

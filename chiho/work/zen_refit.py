@@ -1,5 +1,5 @@
 # 全部の場で学ぶ形（検証計画 LD2）の、あとの直しの値を決める。見込みは nk_ld2_pred（Y年はY−1年まで、14場で学んだ物）。5場と外の場（名古屋・金沢・佐賀・高知・門別・南関東）で別々の値にする。
-# 使い方：python3 -I zen_refit.py [write]  write を付けると nar_fix.json の「全部の場で学ぶ」（使う は変えない）・*_zen.json・非公開の置き場の kishu_zure_base_zen.csv.gz に書く
+# 使い方：python3 -I zen_refit.py [write] [nn]  write を付けると nar_fix.json の「全部の場で学ぶ」（使う は変えない）・*_zen.json・非公開の置き場の kishu_zure_base_zen.csv.gz に書く
 import json, sys, numpy as np, pandas as pd
 from itertools import combinations
 from scipy.optimize import minimize
@@ -60,20 +60,22 @@ def calibs(s,p,q,fitm):
 def band(x,y,edges,nm):
     b=np.digitize(x,edges); print('   '+nm+'：'+' ｜ '.join(f'見込み{x[b==i].mean()*100:.1f}%→実際{y[b==i].mean()*100:.1f}%（{(b==i).sum():,}）' for i in range(len(edges)+1) if (b==i).sum()>=50))
 if __name__=='__main__':
-    wr='write' in sys.argv; A=E.A0; g=A.groupby(E.K); A=A[(g['勝'].transform('sum')>=1)&(g['3着内'].transform('sum')>=3)&(A['n']>=5)&(g['馬番'].transform('size')==A['n'])&A[COL].notna().all(axis=1).groupby([A[k] for k in E.K]).transform('all')]
+    wr='write' in sys.argv; nn='nn' in sys.argv; A=E.A0; pre,sfx=('NN・','_nn') if nn else ('','')      # nn：ニューラルネットも混ぜる形（検証計画 NN1）の値を決める
+    if nn: B_=E.rd('nk_nn1_pred'); B_['馬番']=num(B_['馬番']); A=A.merge(B_[E.K+['馬番','p1_NN','p3_NN']],on=E.K+['馬番'],how='inner'); COL=COL+['p1_NN','p3_NN']
+    g=A.groupby(E.K); A=A[(g['勝'].transform('sum')>=1)&(g['3着内'].transform('sum')>=3)&(A['n']>=5)&(g['馬番'].transform('size')==A['n'])&A[COL].notna().all(axis=1).groupby([A[k] for k in E.K]).transform('all')]
     OUT={}
     for nm,sel,t2 in (('値',A['まとまり']=='5',True),('値（外の場）',A['まとまり']!='5',False)):
         s=E.Set(A[sel]); c=[s.D[x].to_numpy(float) for x in COL]; al=np.ones(len(s.D),bool); p0=s.n1(c[0]); q0=s.n3(c[1]); pc=np.empty(len(al)); qc=np.empty(len(al))
         for tr,te in (('A','B'),('B','A')): x,y,_=run(s,c,s.per==tr,None,t2); k=s.per==te; pc[k]=x[k]; qc[k]=y[k]
-        s.cmp(f'{nm}：あとの直しを全部掛けた形（期間の外で決めた値） と 順を学ぶモデルだけ',(pc,qc),(p0,q0)); p,q,V=run(s,c,al,None,t2); OUT[nm]=V; print('  全部の期間で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル')},V['3着内の帯の直し']['値']); x,y,_=run(s,c,al,V,t2); print('  決めた値を当て直して同じになるか',round(float(np.abs(x-p).max()),6),round(float(np.abs(y-q).max()),6))
+        s.cmp(f'{nm}：あとの直しを全部掛けた形（期間の外で決めた値） と 順を学ぶモデルだけ',(pc,qc),(p0,q0)); p,q,V=run(s,c,al,None,t2); OUT[nm]=V; print('  全部の期間で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN') if k in V},V['3着内の帯の直し']['値']); x,y,_=run(s,c,al,V,t2); print('  決めた値を当て直して同じになるか',round(float(np.abs(x-p).max()),6),round(float(np.abs(y-q).max()),6))
         if nm=='値': S5,P5,Q5,QC,PC=s,p,q,qc,pc
     s=S5; print('\n==== 連対・馬連・ワイドの直し（5場。2021〜23年で作って2024〜26年を見る） ===='); fa=s.per=='A'; ren,pair,wide,co,PR,WD,wq=calibs(s,PC,QC,fa); k=PR[:,0]==0
     band(np.interp(harv2(s,PC),ren['見込み'],ren['直した見込み'])[~fa],(s.ch<=2)[~fa],[.05,.1,.2,.3,.4,.5,.6,.7,.8],'連対'); band(np.interp(PR[k,1],pair['見込み'],pair['直した見込み']),PR[k,2],[.05,.1,.15,.2,.3,.4],'馬連の組'); k=WD[:,0]==0; band(wq[k],WD[k,2],[.05,.1,.2,.3,.4,.5,.6],'ワイドの組'); print('   ワイドの係数（2021〜23年）',co)
     ren,pair,wide,co,_,_,_=calibs(s,P5,Q5,np.ones(len(s.D),bool)); OUT['値']['ワイドの3着内の直し']={'使う':True,'係数':co}; print('   全部の期間のワイドの係数',co)
     J=pd.read_pickle('/tmp/all_h.pkl'); J['_v']=J['場'].astype(str).str.strip(); J['_r']=num(J['レース番号']); J['馬番']=num(J['馬番']); D=s.D.copy(); D['_v']=D['競馬場'].str.strip(); D['_r']=num(D['レース番号']); D['p']=Q5; D['w']=s.y3; D=D.merge(J[['_v','日','_r','馬番','騎手名','騎手所属']].rename(columns={'日':'競走年月日'}).drop_duplicates(['_v','競走年月日','_r','馬番']),on=['_v','競走年月日','_r','馬番'],how='left'); D=D[(D['競走年月日']>='20250101')&D['騎手名'].notna()]
     D['key']=D['騎手名'].str.strip()+'|'+D['騎手所属'].str.strip()+'|'+D['_v'].map({'盛岡':'岩手','水沢':'岩手','園田':'兵庫','姫路':'兵庫','笠松':'笠松'}); B=D.groupby(['key','競走年月日']).agg(w=('w','sum'),p=('p','sum')).reset_index().rename(columns={'競走年月日':'日'}); B['p']=B['p'].round(5); print('騎手のずれの元表',len(B),B['日'].min(),B['日'].max(),B['key'].nunique())
-    OUT['値']['騎手のずれの直し']={'使う':True,'日数':365,'足す数':50,'元表':'kishu_zure_base_zen.csv.gz'}; json.dump({'V':OUT,'連対':ren,'馬連':pair,'ワイド':wide},open('/tmp/zen_vals.json','w'),ensure_ascii=False); B.to_csv('/tmp/kishu_zure_base_zen.csv.gz',index=False,compression='gzip')
+    OUT['値']['騎手のずれの直し']={'使う':True,'日数':365,'足す数':50,'元表':f'kishu_zure_base_zen{sfx}.csv.gz'}; json.dump({'V':OUT,'連対':ren,'馬連':pair,'ワイド':wide},open('/tmp/zen_vals.json','w'),ensure_ascii=False); B.to_csv('/tmp/kishu_zure_base_zen.csv.gz',index=False,compression='gzip')
     if wr:
-        d=json.load(open(f'{AN}/nar_fix.json',encoding='utf-8')); old=d.get('全部の場で学ぶ',{}); d['全部の場で学ぶ']={'使う':old.get('使う',False),**OUT,'作り方':'検証計画 LD1・LD2（2027-01-01）。地方の全部の場（帯広を除く14場）で週1回学んだモデル（chiho-zen.yml）の見込みに掛ける値。2021〜2026年の全部で決めた（chiho/work/zen_refit.py）。5場は「値」、ほかの場は「値（外の場）」'}; json.dump(d,open(f'{AN}/nar_fix.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
-        for nm,x in (('rentai_calib_zen',ren),('pair_calib_zen',pair),('wide_calib_zen',wide)): x['作り方']='検証計画 LD2。全部の場で学ぶ形の見込みで作り直した表（2021〜2026年、chiho/work/zen_refit.py）'; json.dump(x,open(f'{AN}/{nm}.json','w',encoding='utf-8'),ensure_ascii=False)
-        B.to_csv(f'{E.S}/data/ref/kishu_zure_base_zen.csv.gz',index=False,compression='gzip'); print('書いた')
+        d=json.load(open(f'{AN}/nar_fix.json',encoding='utf-8')); old=d.get('全部の場で学ぶ',{}); d['全部の場で学ぶ']={**old,'使う':old.get('使う',False),**{pre+k:v for k,v in OUT.items()},'作り方'+('（NN）' if nn else ''):'検証計画 LD1・LD2（2027-01-01）。地方の全部の場（帯広を除く14場）で週1回学んだモデル（chiho-zen.yml）の見込みに掛ける値。2021〜2026年の全部で決めた（chiho/work/zen_refit.py）。5場は「値」、ほかの場は「値（外の場）」'}; json.dump(d,open(f'{AN}/nar_fix.json','w',encoding='utf-8'),ensure_ascii=False,indent=1)
+        for nm,x in (('rentai_calib_zen'+sfx,ren),('pair_calib_zen'+sfx,pair),('wide_calib_zen'+sfx,wide)): x['作り方']='検証計画 LD2。全部の場で学ぶ形の見込みで作り直した表（2021〜2026年、chiho/work/zen_refit.py）'; json.dump(x,open(f'{AN}/{nm}.json','w',encoding='utf-8'),ensure_ascii=False)
+        B.to_csv(f'{E.S}/data/ref/kishu_zure_base_zen{sfx}.csv.gz',index=False,compression='gzip'); print('書いた')
