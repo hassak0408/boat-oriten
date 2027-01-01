@@ -105,3 +105,19 @@ def predict(ms, X):
     for md in ms: s = score(md, Z, A, M, T); ps.append(jsoft.softmax_masked(s, np.ones(len(Z)), st, sz)[0])
     p = np.mean(ps, axis=0); p = p / np.repeat(np.add.reduceat(p, st), sz); p3 = jsoft.harville3(p, st, sz)
     return pd.Series(p, index=idx).reindex(X.index).values, pd.Series(p3, index=idx).reindex(X.index).values
+
+
+def save(ms, path):
+    """重みと材料の直し方を1つの npz に置く（見込みを出す時は numpy だけで読める）"""
+    import json
+    P = ms[0]['P']; d = {'meta': np.array(json.dumps({'num': P['num'], 'cat': P['cat'], '乱数': len(ms)}, ensure_ascii=False)), 'miss': P['miss']}
+    for i, (u, z) in enumerate(P['Q']): d[f'u{i}'] = u; d[f'z{i}'] = z
+    for k, m in enumerate(ms):
+        for j, (w, b) in enumerate(m['p']): d[f'w{k}_{j}'] = np.asarray(w, np.float32); d[f'b{k}_{j}'] = np.asarray(b, np.float32)
+    np.savez_compressed(path, **d)
+
+
+def load(path):
+    import json
+    d = np.load(path, allow_pickle=False); m = json.loads(str(d['meta'])); P = dict(num=m['num'], cat=m['cat'], miss=d['miss'], Q=[(d[f'u{i}'], d[f'z{i}']) for i in range(len(m['num']))])
+    return [dict(P=P, p=[(d[f'w{k}_{j}'], d[f'b{k}_{j}']) for j in range(4)]) for k in range(m['乱数'])]

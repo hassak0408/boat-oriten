@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests pandas scikit-learn scipy lightgbm
+      - run: pip install requests pandas scikit-learn scipy lightgbm jax
       - name: 学ぶ
         env:
           END: ${{ inputs.end }}

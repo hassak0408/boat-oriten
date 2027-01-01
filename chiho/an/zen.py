@@ -1,5 +1,5 @@
 """地方の全部の場で学んだモデル（検証計画 LD1・LD2）を読んで、今日の馬の見込みを出す。学ぶのは zen_train.py（週1回の夜）、置き場は非公開のリポジトリの枝 model。
-置き場の中：meta.json（材料の名前、場・馬場・天候・性の番号、学んだ最後の日）、soft_0〜2.txt.gz（1〜3着の順）、top3_0〜2.txt.gz（3着内を直接）、margin_0〜2.txt.gz（着差）"""
+置き場の中：meta.json（材料の名前、場・馬場・天候・性の番号、学んだ最後の日）、soft_0〜2.txt.gz（1〜3着の順）、top3_0〜2.txt.gz（3着内を直接）、margin_0〜2.txt.gz（着差）、nn.npz（ニューラルネット。あれば使う。検証計画 NN1）"""
 import gzip, json, os, subprocess
 import numpy as np, pandas as pd
 KINDS = ('soft', 'top3', 'margin')
@@ -37,5 +37,9 @@ def predict(path, TE, today):
     for c in dict.fromkeys(meta['順'] + meta['3着内']): X[c] = pd.to_numeric(X[c], errors='coerce').astype('float32')
     B = X.assign(年月日=X['競走年月日'], 場=X['競馬場'], R=X['レース番号']); p1, p3 = jsoft.predict(M['soft'], B, meta['順'])
     h = np.mean([b.predict(X[meta['3着内']]) for b in M['top3']], axis=0); mg = np.mean([b.predict(X[meta['3着内']]) for b in M['margin']], axis=0)
-    if not all(np.isfinite(v).all() for v in (p1, p3, h, mg)): raise RuntimeError('数でない見込みが出た')
-    return dict(p1=p1, p3順=p3, p3=h, mg=mg), f"学んだ最後の日 {meta['学んだ最後の日']}・学んだ頭 {meta['頭']:,}・材料 {len(meta['順'])}/{len(meta['3着内'])}"
+    out = dict(p1=p1, p3順=p3, p3=h, mg=mg)
+    if os.path.exists(f'{path}/nn.npz'):      # ニューラルネット（検証計画 NN1）：1着 nn1・そこからの3着内 nn3
+        import zen_nn
+        out['nn1'], out['nn3'] = zen_nn.predict(zen_nn.load(f'{path}/nn.npz'), B)
+    if not all(np.isfinite(v).all() for v in out.values()): raise RuntimeError('数でない見込みが出た')
+    return out, f"学んだ最後の日 {meta['学んだ最後の日']}・学んだ頭 {meta['頭']:,}・材料 {len(meta['順'])}/{len(meta['3着内'])}"

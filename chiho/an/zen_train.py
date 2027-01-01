@@ -10,5 +10,10 @@ NF = json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8')); use = lambda k: 
 log('学ぶ頭', len(H), '最後の日', H['年月日'].max(), '場ごと', H['場'].str.strip().value_counts().to_dict())
 FS, FT = use('順'), use('3着内'); ms = jsoft.fit(H, FS, ZF.CAT, wt=tuple(NF['重み']), params=NF['木'], log=log); zen.save(ms, out, 'soft')
 for k, nm in (('3着内', 'top3'), ('着差', 'margin')): zen.save(ZM.fit(H, FT, ZF.CAT, k, log=log), out, nm)
+try:      # ニューラルネット（検証計画 NN1）。jax が無い・学べない時は、木のモデルだけで置く（朝は木だけの値で作る）
+    import zen_nn as NN
+    import jax      # noqa: F401
+    NN.save(NN.fit(H, FS, seeds=(0, 1, 2), log=log, **NN.BEST), f'{out}/nn.npz')
+except Exception as e: log('NN は学べなかった（木だけで置く）', repr(e)[:300])
 json.dump({'順': FS, '3着内': FT, '番号': codes, '番号の元': CATS, '乱数': 3, '学んだ最後の日': H['年月日'].max(), '頭': len(H), '作った時刻': dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')}, open(f'{out}/meta.json', 'w', encoding='utf-8'), ensure_ascii=False)
 log('できた', {f: f'{os.path.getsize(f"{out}/{f}") / 1e6:.1f}MB' for f in sorted(os.listdir(out))})
