@@ -72,6 +72,19 @@ jobs:
         run: |
           if ! [[ "$RACE_MONTHS" =~ ^[0-9\ -]+$ ]]; then echo "月の書き方が違う"; exit 1; fi
           python chiho/dl.py
+      - name: そろったかを見る
+        env:
+          RACE_MONTHS: ${{ inputs.months }}
+        run: |
+          # 取れなかった月（404 など）が残っていれば失敗にする（次の試しを動かさない）。1/2 の夜中は132か月とも 404 だったのに成功と出て、昔のデータの無いまま試しが動いた
+          python - <<'PY'
+          import os, sys
+          sys.path.insert(0, 'chiho'); os.environ.setdefault('OUT', '/tmp/old')
+          import importlib.util
+          m = importlib.util.spec_from_file_location('dl', 'chiho/dl.py'); dl = importlib.util.module_from_spec(m); m.loader.exec_module(dl)
+          want = dl.months(os.environ['RACE_MONTHS']); ng = [x for x in want if not os.path.exists(f'/tmp/old/race/{x}/done.json')]
+          print('頼んだ月', len(want), '取れた月', len(want) - len(ng), '取れなかった月', ng[:12]); sys.exit(1 if ng else 0)
+          PY
       - name: 置く
         if: always()
         working-directory: store

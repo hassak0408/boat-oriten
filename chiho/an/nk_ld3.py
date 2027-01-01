@@ -11,6 +11,8 @@ if not os.path.exists(f'{old}/race'):
     os.makedirs(old, exist_ok=True); subprocess.run(['git', '-C', store, 'fetch', '-q', '--depth', '1', 'origin', 'old'], check=True)
     a = subprocess.Popen(['git', '-C', store, 'archive', 'FETCH_HEAD'], stdout=subprocess.PIPE); subprocess.run(['tar', '-x', '-C', old], stdin=a.stdout, check=True); a.wait()
 H, F, codes, CATS = ZF.build_all(store, tempfile.mkdtemp(), log=log, old=old); F = F['順']
+oy = sorted(H.loc[H['昔'] == 1, '年'].unique().tolist()); print('昔の分の年', oy, flush=True)
+if oy[0] > 2006 or len(oy) < 11: raise SystemExit('昔のデータがそろっていない（2006〜2016年が要る）')
 te = H[(H['年'] == Y) & (H['昔'] == 0)].copy(); td = te.copy(); td['馬場c'] = float(codes['馬場c']['良']); td['天候c'] = float(codes['天候c']['晴']); td['同馬場走'] = te['良走'].astype('float32'); td['同馬場着率'] = te['良着率'].astype('float32')
 m = (H['年'] < Y) | (H['昔'] == 1); log('全部の頭', len(H), '今の分', int(((H['昔'] == 0) & m).sum()), '昔の分', int((H['昔'] == 1).sum()), '予想する頭', len(te), '材料', len(F), '昔の分の空の割合', round(float(H.loc[H['昔'] == 1, F].isna().mean().mean()), 3), '今の分', round(float(H.loc[H['昔'] == 0, F].isna().mean().mean()), 3))
 tr = H.loc[m, list(dict.fromkeys(F + ['勝', '着', '年月日', '場', 'R', '馬番', '昔']))]; tr['年月日'] = np.where(tr['昔'] == 1, 'o', 'n') + tr['年月日'].astype(str); del H      # 昔の分と今の分で同じレースは無い（2016年まで／2017年から）が、念のため分ける
