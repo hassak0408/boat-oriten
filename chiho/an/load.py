@@ -7,7 +7,9 @@ D = os.environ.get('CHIHO_DATA') or os.path.join(os.path.dirname(__file__), '..'
 def _read(kind, pat):
     fs = sorted(glob.glob(f'{D}/{kind}/*/*{pat}*.csv.gz'))
     if not fs: return pd.DataFrame()
-    return pd.concat([pd.read_csv(f, dtype=str, keep_default_na=False) for f in fs], ignore_index=True)
+    xs = [pd.read_csv(f, dtype=str, keep_default_na=False) for f in fs]
+    xs = [x for x in xs if len(x)] or xs[:1]      # 0行の表（月の最初の日の、まだ結果の無い月など）はつながない。つなぐと新しい pandas では差・指数の列が数でなくなる（2027-01-01 の朝、外の場の一覧ができなかった）
+    return pd.concat(xs, ignore_index=True)
 
 def races():
     r = _read('race', 'racelist')
