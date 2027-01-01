@@ -7,7 +7,7 @@ from sklearn.isotonic import IsotonicRegression
 sys.path.insert(0,'/home/claude/boat-oriten/chiho/work'); sys.path.insert(0,'/home/claude/boat-oriten/chiho/jra'); import jk_q1, jk_wide, ld2_eval as E
 AN='/home/claude/boat-oriten/chiho/an'; num=E.num; NMO=dict(method='Nelder-Mead',options=dict(xatol=1e-4,fatol=1e-7,maxiter=2000)); BB=E.BB; rd4=lambda d:{k:round(float(v),4) for k,v in d.items()}
 CW=['〜420','420〜450','450〜480','480〜510','510〜','無い']; CR=['〜0.11','0.11〜0.12','0.12〜0.13','0.13〜','無い']
-def parts(s,p1,p3,h,mg):      # 3着内の元は、その場で初めて走る馬も順を学ぶモデル（LD2c の案イ）
+def parts(s,p1,p3,h,mg,*_):      # 3着内の元は、その場で初めて走る馬も順を学ぶモデル（LD2c の案イ）
     l1=np.log(np.clip(s.n1(p1),1e-6,1)); hh=s.n3(h); mm=mg-s.gs(mg)/s.n[s.G]; m3=s.n3(s.n3(p3)); return l1,np.log(hh),mm,np.log(m3)
 def soft(s,z): st=np.r_[0,np.flatnonzero(np.diff(s.G))+1]; return s.n1(np.exp(z-np.maximum.reduceat(z,st)[s.G]))
 def groups(s):
@@ -16,12 +16,15 @@ def groups(s):
     sm=num(D['戦目']); kumi=np.where(D['来かた'].notna()&(sm<=3),D['来かた'].astype(str)+sm.fillna(9).astype(int).astype(str),''); first=((D['来かた']=='ほかの地方')&(sm==1)).to_numpy(); return wk,lw,lr,kumi,first,D['前場'].astype(str).to_numpy()
 def run(s,cols,m,V=None,tn2=True):
     """V が無ければ m の行で値を決めながら、あれば V を当てて、1着と3着内（帯の直しまで）を返す。順番は pipe.py と同じ"""
-    fit=V is None; V={} if fit else V; l1,lh,mm,lm=parts(s,*cols); wk,lw,lr,kumi,first,fr=groups(s); wi=(s.y1>0)&m; y3=s.y3[m]
+    fit=V is None; V={} if fit else V; l1,lh,mm,lm=parts(s,*cols); nn=len(cols)>4; z0=np.zeros(len(l1)); ln1=np.log(np.clip(s.n1(cols[4]),1e-6,1)) if nn else z0; ln3=np.log(s.n3(s.n3(cols[5]))) if nn else z0      # nn：ニューラルネットの1着・3着内（検証計画 NN1）
+    wk,lw,lr,kumi,first,fr=groups(s); wi=(s.y1>0)&m; y3=s.y3[m]
     if fit:
-        r=minimize(lambda w:float(-np.log(np.clip(soft(s,w[0]*l1+w[1]*lh-w[2]*mm)[wi],1e-6,1)).mean()),[1.,.2,.05],**NMO).x; V['a'],V['b'],e=(round(float(x),3) for x in r)
-        def l3(c): q=s.n3(np.exp(c[0]*lm-c[1]*mm))[m]; return float(-(y3*np.log(q)+(1-y3)*np.log(1-q)).mean())
-        r=minimize(l3,[.75,.25],**NMO).x; V['c'],f=(round(float(x),3) for x in r); V['着差のモデル']={'e':e,'f':f}; V['初めての馬も順']=True
-    p=soft(s,V['a']*l1+V['b']*lh-V['着差のモデル']['e']*mm); q=s.n3(np.exp(V['c']*lm-V['着差のモデル']['f']*mm))
+        r=minimize(lambda w:float(-np.log(np.clip(soft(s,w[0]*l1+w[1]*lh-w[2]*mm+(w[3]*ln1 if nn else 0))[wi],1e-6,1)).mean()),[.8,.1,.0,.3] if nn else [1.,.2,.05],**NMO).x; V['a'],V['b'],e=(round(float(x),3) for x in r[:3])
+        if nn: V['NN']={'g':round(float(r[3]),3)}
+        def l3(c): q=s.n3(np.exp(c[0]*lm-c[1]*mm+(c[2]*ln3 if nn else 0)))[m]; return float(-(y3*np.log(q)+(1-y3)*np.log(1-q)).mean())
+        r=minimize(l3,[.55,.15,.25] if nn else [.75,.25],**NMO).x; V['c'],f=(round(float(x),3) for x in r[:2]); V['着差のモデル']={'e':e,'f':f}; V['初めての馬も順']=True
+        if nn: V['NN']['k']=round(float(r[2]),3)
+    G_=V.get('NN') or {'g':0,'k':0}; p=soft(s,V['a']*l1+V['b']*lh-V['着差のモデル']['e']*mm+G_['g']*ln1); q=s.n3(np.exp(V['c']*lm-V['着差のモデル']['f']*mm+G_['k']*ln3))
     if fit: t=pd.DataFrame({'k':wk[m],'y':s.y1[m],'p':p[m]}).groupby('k').sum(); V['枠の付け直し']={'1着':rd4({k:(a+50)/(b+50) for k,a,b in zip(t.index,t['y'],t['p']) if k})}
     p=s.n1(p*pd.Series(wk).map(V['枠の付け直し']['1着']).fillna(1.0).to_numpy()); X=s.D[['勝']+jk_q1.NEEDS_NAR].copy(); X['p1']=p; X['g']=s.G
     if fit: V['偏りの直し']={'値':jk_q1.fit1(X[m].reset_index(drop=True),'nar','g')}
