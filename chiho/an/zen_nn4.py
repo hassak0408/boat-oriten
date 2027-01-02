@@ -32,22 +32,23 @@ def rprep(sq, rows):
 
 
 def rapply(sq, P):
-    A, M = N1.prep(sq['R'], P); g = sq['B']['gc']; G = np.zeros((len(g), 4), np.uint8); k = np.flatnonzero((g >= 0) & (g < 4)); G[k, g[k]] = 1; return A.astype(np.float16), np.hstack([M, G])
+    """走りの数（直した物）と、無い印・馬場の印。sq['X'] があれば、0/1 の印としてそのまま足す"""
+    A, M = N1.prep(sq['R'], P); M = M if sq.get('X') is None else np.hstack([M, sq['X']]); g = sq['B']['gc']; G = np.zeros((len(g), 4), np.uint8); k = np.flatnonzero((g >= 0) & (g < 4)); G[k, g[k]] = 1; return A.astype(np.float16), np.hstack([M, G])
 
 
 def rel(B, i, j, xp=np):
     """今回（i）と前の走り（j、形は i＋走）の違い"""
-    i = i[..., None]; f = lambda k: xp.nan_to_num(B[k][i].astype('float32') - B[k][j].astype('float32')); dd = f('day'); dx = f('d'); return xp.stack([xp.log1p(xp.maximum(dd, 0)) / 3 - 1, xp.clip(dx / 400, -3, 3), xp.clip(abs(dx) / 400, 0, 3), (B['pc'][i] == B['pc'][j]) * 1., (B['gi'][i] == B['gc'][j]) * 1., xp.clip(f('w') / 2, -3, 3), xp.clip(f('z'), -3, 3)], -1).astype('float32')
+    i = i[..., None]; f = lambda k: xp.nan_to_num(B[k][i].astype('float32') - B[k][j].astype('float32')); dd = f('day'); dx = f('d'); return xp.stack([xp.log1p(xp.maximum(dd, 0)) / 3 - 1, xp.clip(dx / 400, -3, 3), xp.clip(abs(dx) / 400, 0, 3), (B['pc'][i] == B['pc'][j]) * 1., (B['gi'][i] == B['gc'][j]) * 1., xp.clip(f('w') / 2, -3, 3), xp.clip(f('z'), -3, 3)] + ([(B['s'][i] == B['s'][j]) * 1.] if 's' in B else []), -1).astype('float32')
 
 
-NR = 7
+nrel = lambda B: 7 + ('s' in B)      # s＝芝・ダート（中央）
 
 
 def fit(X, F, sq, seeds=(0, 1, 2), epochs=12, lr=3e-3, wd=1e-2, drop=.3, hid=(512, 256, 64), batch=256, wt=(1., .5, .25), ema=.999, rw=None, log=None, ents=(), pe=.1, lo=20, ewd=None, two=None, K=10, rh=(96, 64), rdrop=.1):
     """zen_nn3.fit と同じ作り（注意の層・着差の出口は無し）に、直近 K 走を読む部分を足す。rh：1走を読む2つの層の大きさ、rdrop：学ぶ時に、走りを丸ごと隠す割合"""
     import jax, jax.numpy as jnp
     gi = X['行'].to_numpy(np.int64); P = N1.prep_fit(X, F); A, M = N1.prep(X, P); V = N3.vocab(X, ents, lo); I = N3.ids(X, V); T, W = N1.races(X, max(len(wt), len(two or ()))); keep = (W == 1).any(1) & ((T >= 0).sum(1) >= 2); T, W = T[keep], W[keep]; rwr = np.ones(len(T), np.float32) if rw is None else np.asarray(rw, np.float32)[T[:, 0]]
-    PR = rprep(sq, gi); RA, RM = rapply(sq, PR); prev = sq['prev'][:, :K]; BB = sq['B']; s = RA.shape[1] + RM.shape[1] + NR; d = A.shape[1]; ne = sum(N3.DIM[e] for e in ents); D = 2 * d + M.shape[1] + ne; h1, h2, h3 = hid; r1, r2 = rh; nh = 2 if two else 1; ewd = wd if ewd is None else ewd; cfg = dict(ents=list(ents), two=list(two) if two else None, K=K)
+    PR = rprep(sq, gi); RA, RM = rapply(sq, PR); prev = sq['prev'][:, :K]; BB = sq['B']; s = RA.shape[1] + RM.shape[1] + nrel(BB); d = A.shape[1]; ne = sum(N3.DIM[e] for e in ents); D = 2 * d + M.shape[1] + ne; h1, h2, h3 = hid; r1, r2 = rh; nh = 2 if two else 1; ewd = wd if ewd is None else ewd; cfg = dict(ents=list(ents), two=list(two) if two else None, K=K)
 
     def init(key):
         ks = iter(jax.random.split(key, 16 + len(ents))); de = lambda a, b, g=1.: (jax.random.normal(next(ks), (a, b)) * np.sqrt(2 / a) * g, jnp.zeros(b)); p = dict(l1=de(D, h1), r1=de(s, r1), r2=de(r1, r2), rk=de(r2, r2, .7), rq=de(h1, r2, .3), r0=(jnp.zeros((1, r2)), jnp.zeros(1)), l2=de(h1 + 3 * r2, h2), l3=de(3 * h2, h3), l4=de(h3, nh, .1))
