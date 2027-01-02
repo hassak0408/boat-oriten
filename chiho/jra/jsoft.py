@@ -41,6 +41,16 @@ def _feval(preds, data):
     return 'race_ll', float(ll.mean()), False
 
 
+def make_feval(wt):
+    """早く止めるのに使う物差しを、学ぶ目的と同じ（着ごとの重み wt）にする時の関数（検証計画 T3）"""
+    def f(preds, data):
+        st, sz = data.gs; o = data.order; m = np.ones_like(preds); L = 0.0
+        for k, wk in enumerate(wt, start=1):
+            p, has = softmax_masked(preds, m, st, sz); t = o == k; L += wk * -np.log(np.clip(p[t], 1e-12, 1)).sum(); m = m * (o != k)
+        return 'race_pl', float(L / len(st)), False
+    return f
+
+
 def harville3(p, st, sz):
     """1着の見込み p（レースの中で足して1）から、1〜3着に入る見込み（ハービル）"""
     out = np.empty_like(p, dtype=float)
@@ -64,8 +74,8 @@ def _sorted(X):
     return o.index, g
 
 
-def fit(X, FE, cat, wt=(1.0, 0.5, 0.25), seeds=(0, 1, 2), log=None, params=None, rw=None):
-    """X：学ぶ行（勝・着・年月日・場・R・馬番と材料）。勝ち馬のいないレースと1頭のレースは除く。params で木の大きさなどを替えられる（検証計画 M5）"""
+def fit(X, FE, cat, wt=(1.0, 0.5, 0.25), seeds=(0, 1, 2), log=None, params=None, rw=None, own=False):
+    """X：学ぶ行（勝・着・年月日・場・R・馬番と材料）。勝ち馬のいないレースと1頭のレースは除く。params で木の大きさなどを替えられる（検証計画 M5）。own=True なら、早く止める物差しも wt と同じ順の当て分けにする（ふだんは1着の当て分け）"""
     import lightgbm as lgb
     idx, g = _sorted(X)
     Y = X.loc[idx]; w = pd.Series(Y['勝'].values).groupby(g).transform('sum').values; n = pd.Series(g).groupby(g).transform('size').values
@@ -84,7 +94,7 @@ def fit(X, FE, cat, wt=(1.0, 0.5, 0.25), seeds=(0, 1, 2), log=None, params=None,
             if rwv is not None: d.rw = rwv[m]
             return d
         b = lgb.train(dict(P, **(params or {}), objective=make_obj(tuple(wt)), seed=sd, num_threads=os.cpu_count() or 4), ds(~va), num_boost_round=3000, valid_sets=[ds(va)],
-                      feval=_feval, callbacks=[lgb.early_stopping(30, verbose=False)])
+                      feval=make_feval(tuple(wt)) if own else _feval, callbacks=[lgb.early_stopping(30, verbose=False)])
         models.append(b)
         if log: log('モデル 1〜3着の順（レースの中で比べる）', '乱数', sd, '学習', int((~va).sum()), '回数', b.best_iteration)
     return models
