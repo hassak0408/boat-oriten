@@ -33,12 +33,12 @@ def prep(X, P):
     return A, M
 
 
-def races(X):
-    """レースごとの行の番号の表（足りない所は -1）と、着の順（1〜3。ほかは9）。同着は馬番の順"""
+def races(X, top=3):
+    """レースごとの行の番号の表（足りない所は -1）と、着の順（1〜top。ほかは9）。同着は馬番の順"""
     o = pd.DataFrame({'d': X['年月日'].astype(str).values, 'p': X['場'].astype(str).values, 'r': pd.to_numeric(X['R'], errors='coerce').values, 'b': pd.to_numeric(X['馬番'], errors='coerce').values, 'i': np.arange(len(X))})
     o['f'] = pd.to_numeric(X['着'], errors='coerce').fillna(99).values if '着' in X else 99
     o = o.sort_values(['d', 'p', 'r', 'f', 'b']); g = o.groupby(['d', 'p', 'r'], sort=False).ngroup().values; k = o.groupby(['d', 'p', 'r'], sort=False).cumcount().values
-    T = np.full((g.max() + 1, NMAX), -1, np.int64); T[g[k < NMAX], k[k < NMAX]] = o['i'].values[k < NMAX]; W = np.full(T.shape, 9, np.int8); j = (k < 3) & (o['f'].values < 90); W[g[j], k[j]] = k[j] + 1
+    T = np.full((g.max() + 1, NMAX), -1, np.int64); T[g[k < NMAX], k[k < NMAX]] = o['i'].values[k < NMAX]; W = np.full(T.shape, 9, np.int8); j = (k < top) & (o['f'].values < 90); W[g[j], k[j]] = k[j] + 1
     return T, W
 
 
