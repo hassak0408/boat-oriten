@@ -3,13 +3,14 @@
 - 環境変数 LIMIT_MIN（分）を過ぎたら止めて、残りの数を出す（GITHUB_OUTPUT の left）。
 - 2026年12月12日の分から、PDFの字の対応が壊れて、ふつうに読むとレースが0になる。そのときは字の形で読む（glyph.py。その日のレース結果のページ
   STORE/jra/ses/ と突き合わせるので、ped.py ses を先に動かす）。読めなかった日（レースが0）は済みにしない。
+- 環境変数 STORE_BRANCH（置く枝。空なら main）・GAP_SEC（読み込みの間の秒。10より短くはしない）。昔の年（2015年まで）は枝 jra_old に置く（jra-dl-old.yml。毎朝の道具が取り出す分を増やさないため）
 使い方：python chiho/jra/dl.py STORE 年 [年 ...]"""
 import os, re, io, sys, csv, gzip, json, time, tempfile, subprocess, requests
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import parse
 BASE = 'https://www.jra.go.jp'
 UA = 'Mozilla/5.0 (personal research; JRA race result PDFs, 1 request / 10s)'
-GAP = 10
+GAP = max(10.0, float(os.environ.get('GAP_SEC') or 10)); BRANCH = os.environ.get('STORE_BRANCH') or 'main'
 S = requests.Session(); S.headers.update({'User-Agent': UA, 'Accept-Language': 'ja'})
 last = [0.0]
 RC = ['年月日', '場', '回', '日目', 'R', 'レース名', '芝ダ', 'コース', '距離', '天候', '馬場', '条件', '年齢', '重量', '牝限', '格', '発走', '頭数', '上り3F', '賞金',
@@ -39,8 +40,8 @@ def save(store, msg):
     if run('diff', '--cached', '--quiet').returncode == 0: return
     run('commit', '-q', '-m', msg)
     for _ in range(5):
-        if run('push', '-q', 'origin', 'HEAD:main').returncode == 0: print('保存した', flush=True); return
-        run('fetch', '-q', '--depth', '20', 'origin', 'main'); r = run('rebase', '-q', 'origin/main')
+        if run('push', '-q', 'origin', f'HEAD:{BRANCH}').returncode == 0: print('保存した', flush=True); return
+        run('fetch', '-q', '--depth', '20', 'origin', BRANCH); r = run('rebase', '-q', 'FETCH_HEAD')
         if r.returncode != 0: run('rebase', '--abort')
         time.sleep(5)
     print('保存できなかった', flush=True)

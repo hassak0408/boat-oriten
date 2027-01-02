@@ -1,0 +1,53 @@
+# 中央競馬の成績表（JRA公式サイトのPDF）のうち、2015年までの分を読んで表にし、非公開のリポジトリ hassak0408/chiho-keiba の枝 jra_old の jra/data/年/ に置く（学びのための昔のデータ。検証計画 JO1）。
+#   手で動かすだけ。読み込みは11秒に1回まで。毎朝の jra-dl と同じ組（concurrency）にして、同じサイトを二重に読まない。1回は最大5時間20分で、残りがあれば自分で次の回を動かす。
+#   main は太らせない（毎朝のワークフローが取り出す分を増やさないため）。PDFそのものは残さない。
+name: jra-dl-old
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: '年（空白区切り。新しい年から）'
+        required: true
+        default: '2015 2014 2013 2012 2011'
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: jra-dl
+  cancel-in-progress: false
+jobs:
+  dl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: hassak0408/chiho-keiba
+          token: ${{ secrets.CHIHO_TOKEN }}
+          ref: jra_old
+          path: store
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests pdfplumber numpy pandas
+      - name: 落として読む
+        id: dl
+        env:
+          YEARS: ${{ inputs.years }}
+          LIMIT_MIN: '320'
+          STORE_BRANCH: jra_old
+          GAP_SEC: '11'
+        run: |
+          if ! [[ "$YEARS" =~ ^20(0[2-9]|1[0-5])(\ 20(0[2-9]|1[0-5]))*$ ]]; then echo "年の書き方が違う"; exit 1; fi
+          python chiho/jra/dl.py store $YEARS
+      - name: 次の回を動かす
+        if: steps.dl.outputs.left != '' && steps.dl.outputs.left != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YEARS: ${{ inputs.years }}
+        run: gh workflow run jra-dl-old.yml --repo "$GITHUB_REPOSITORY" --ref main -f years="$YEARS"
