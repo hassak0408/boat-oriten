@@ -1,5 +1,5 @@
 # 地方の全部の場（帯広を除く14場）で、週1回 AI に学ばせる（検証計画 LD2・NN1・LD3b・NN2）。学んだ物は非公開のリポジトリ hassak0408/chiho-keiba の枝 model に置く（毎回1つの記録に置きかえる。main は太らせない）。
-#   「部分」ごとに並べて学び（zen_train.py の PARTS。部分ごとの枝 model_part_◯ に仮置き）、全部そろった時だけ1つにまとめて枝 model に置く。1つでも失敗した週は、前の週の物がそのまま使われる。
+#   「部分」（nar_fix.json の「学ぶ部分」。zen_train.py の PARTS から選ぶ）ごとに並べて学び（部分ごとの枝 model_part_◯ に仮置き）、全部そろった時だけ1つにまとめて枝 model に置く。1つでも失敗した週は、前の週の物がそのまま使われる。
 #   朝の一覧（chiho-pick・chiho-extra の pipe.py）は、ここで学んだ物を読んで見込みを出す。ここの記録（ログ）に出すのは、まとめの数字だけ。
 #   動かすのは chiho-wake（月曜の朝 6:30）。予約（cron）は、このリポジトリでは何時間も遅れるので使わない。
 name: chiho-zen
@@ -22,14 +22,26 @@ concurrency:
 env:
   BR: ${{ inputs.branch || 'model' }}
   END: ${{ inputs.end }}
-  PARTS: ki ki_old nn nn_old
 jobs:
   plan:      # どの部分も同じデータで学ぶように、置き場の今の番号を先に決める
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       sha: ${{ steps.s.outputs.sha }}
+      parts: ${{ steps.p.outputs.parts }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - id: p
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          P = json.load(open('chiho/an/nar_fix.json', encoding='utf-8'))['学ぶ部分']
+          if not P or len(set(P)) != len(P) or set(P) - {'ki', 'ki_old', 'nn', 'nn_old', 'na', 'na_old'} or 'ki' not in P: raise SystemExit('「学ぶ部分」が違う')
+          print('parts=' + json.dumps(P))
+          PY
       - id: s
         env:
           GH_TOKEN: ${{ secrets.CHIHO_TOKEN }}
@@ -46,7 +58,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [ki, ki_old, nn, nn_old]
+        part: ${{ fromJson(needs.plan.outputs.parts) }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,6 +105,8 @@ jobs:
           fetch-depth: 1
       - name: まとめて置く
         working-directory: store
+        env:
+          PARTS: ${{ join(fromJson(needs.plan.outputs.parts), ' ') }}
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
