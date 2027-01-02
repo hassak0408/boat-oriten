@@ -7,11 +7,15 @@ on:
   workflow_dispatch:
     inputs:
       branch:
-        description: '置く枝（model＝本番、model_test＝試し）'
+        description: '置く枝（model＝本番、model_new＝次の本番を先に作る所、model_test＝試し）'
         required: false
         default: 'model'
       end:
         description: '学ぶ最後の日 YYYYMMDD（空なら全部。確かめで過去の形を作る時だけ）'
+        required: false
+        default: ''
+      only:
+        description: '学び直す部分だけ（空白区切り。空なら全部）。ほかの部分は、前に仮置きした枝をそのまま使う（1つだけ止まった時のやり直し用）'
         required: false
         default: ''
 permissions:
@@ -29,24 +33,29 @@ jobs:
     outputs:
       sha: ${{ steps.s.outputs.sha }}
       parts: ${{ steps.p.outputs.parts }}
+      todo: ${{ steps.p.outputs.todo }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
           fetch-depth: 1
       - id: p
+        env:
+          ONLY: ${{ inputs.only }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
-          import json
+          import json, os
           P = json.load(open('chiho/an/nar_fix.json', encoding='utf-8'))['学ぶ部分']
           if not P or len(set(P)) != len(P) or set(P) - {'ki', 'ki_old', 'nn', 'nn_old', 'na', 'na_old', 'sq', 'sq_old'} or 'ki' not in P: raise SystemExit('「学ぶ部分」が違う')
-          print('parts=' + json.dumps(P))
+          O = os.environ['ONLY'].split() or P
+          if set(O) - set(P): raise SystemExit('「学ぶ部分」に無い部分')
+          print('parts=' + json.dumps(P)); print('todo=' + json.dumps(O))
           PY
       - id: s
         env:
           GH_TOKEN: ${{ secrets.CHIHO_TOKEN }}
         run: |
-          if ! [[ "$BR" =~ ^model(_test)?$ ]]; then echo "枝の名前が違う"; exit 1; fi
+          if ! [[ "$BR" =~ ^model(_test|_new)?$ ]]; then echo "枝の名前が違う"; exit 1; fi
           if ! [[ "$END" =~ ^[0-9]*$ ]]; then echo "日付が違う"; exit 1; fi
           for i in 1 2 3; do sha=$(gh api repos/hassak0408/chiho-keiba/commits/main -q .sha) && break; sleep 10; done
           if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "置き場の今の番号が分からない"; exit 1; fi
@@ -58,7 +67,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJson(needs.plan.outputs.parts) }}
+        part: ${{ fromJson(needs.plan.outputs.todo) }}
     steps:
       - uses: actions/checkout@v4
         with:

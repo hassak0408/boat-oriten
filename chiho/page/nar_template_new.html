@@ -1,0 +1,455 @@
+<!DOCTYPE html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
+<title>__TITLE__</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+/* 競馬場で片手で見る出馬表。レースごとのカード、馬は評価の順。数字は等幅で縦にそろえる */
+:root {
+  --bg: #f3f5f1; --card: #ffffff; --ink: #18211d; --muted: #5b6862; --line: #dce3de;
+  --turf: #2a6e4c; --turf-soft: #dcebe2; --dirt: #8b5a2b; --dirt-soft: #f1e4d6;
+  --flag: #a3570f; --flag-soft: #fbe9d2; --bar: #2a6e4c; --bar-bg: #e7ece8; --past: 0.45;
+  --star: #8a5a00; --star-line: #d99a00; --star-soft: #fff4d6; --warn: #a93226; --warn-soft: #fdeaea;
+  --f-body: "BIZ UDPGothic", "Hiragino Sans", "Yu Gothic", "Noto Sans JP", sans-serif;
+  --f-num: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1512; --card: #17201b; --ink: #e4ebe7; --muted: #98a69f; --line: #26322c;
+  --turf: #6cc796; --turf-soft: #1d3428; --dirt: #d9a26b; --dirt-soft: #3a2a1b;
+  --flag: #f0b062; --flag-soft: #3a2a14; --bar: #57b583; --bar-bg: #222d27;
+  --star: #f2c14e; --star-line: #b8860b; --star-soft: #3a2f12; --warn: #ff8f80; --warn-soft: #3d1f1b; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1512; --card: #17201b; --ink: #e4ebe7; --muted: #98a69f; --line: #26322c;
+  --turf: #6cc796; --turf-soft: #1d3428; --dirt: #d9a26b; --dirt-soft: #3a2a1b;
+  --flag: #f0b062; --flag-soft: #3a2a14; --bar: #57b583; --bar-bg: #222d27;
+  --star: #f2c14e; --star-line: #b8860b; --star-soft: #3a2f12; --warn: #ff8f80; --warn-soft: #3d1f1b; color-scheme: dark }
+* { box-sizing: border-box }
+body { background: var(--bg); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 96px }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--bg) }
+.wrap { max-width: 760px; margin: 0 auto }
+header.top { padding-block: 18px 6px }
+h1 { font-size: 1.25rem; margin: 0; text-wrap: balance; letter-spacing: .02em }
+.sub { color: var(--muted); font-size: .82rem; margin-top: 2px }
+details.how { margin-top: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px }
+details.how summary { cursor: pointer; font-weight: 700; font-size: .9rem }
+details.how ul { margin: 8px 0 2px; padding-left: 1.2em; color: var(--muted); font-size: .85rem }
+details.how li + li { margin-top: 6px }
+details.how .sub { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px }
+details.how .sub summary { font-size: .84rem }
+nav.tabs { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--bg); display: flex; flex-wrap: wrap; gap: 6px; padding-block: 8px }
+nav.tabs button { font: inherit; font-weight: 700; font-size: .9rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 6px 14px; cursor: pointer; white-space: nowrap }
+nav.tabs button[aria-pressed="true"] { background: var(--turf); border-color: var(--turf); color: var(--card) }
+nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid var(--turf); outline-offset: 2px }
+.list { display: flex; flex-direction: column; gap: 12px }
+.race { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; scroll-margin-top: 64px }
+/* 右下の「次のレースへ」（いまの時刻のレースまで飛ぶ） */
+.gonow { position: fixed; z-index: 20; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  font: inherit; font-weight: 700; font-size: .9rem; background: var(--turf); color: var(--card); border: 0; border-radius: 999px;
+  padding: 11px 16px; box-shadow: 0 2px 10px rgba(0, 0, 0, .28); cursor: pointer; white-space: nowrap }
+.gonow:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px }
+/* 上の「次のレースへ」（アプリの中で右下のボタンが画面に浮かない見せ方でも押せるように。11/29 の「したのタイムラインジャンプ機能してない」から） */
+.mode .go2 { margin-left: auto; font-weight: 700; border-color: var(--turf); color: var(--turf) }
+/* 「次のレースへ」を押すと、終わったレースをこの1行にたたむ（押すと開く） */
+.fold { display: block; width: 100%; font: inherit; font-size: .85rem; text-align: left; color: var(--muted); background: var(--card); border: 1px dashed var(--line); border-radius: 12px; padding: 12px; cursor: pointer }
+.fold:focus-visible { outline: 2px solid var(--turf); outline-offset: 2px }
+.race.past { opacity: var(--past) }
+.race.next { border-color: var(--turf); box-shadow: 0 0 0 1px var(--turf) }
+.rh { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 12px 8px; border-bottom: 1px solid var(--line) }
+.rh .no { font-family: var(--f-num); font-weight: 600; font-size: 1.05rem }
+.rh .t { font-family: var(--f-num); color: var(--muted); font-size: .9rem }
+.rh .nm { font-weight: 700; min-width: 0 }
+.rh .cond { font-size: .78rem; padding: 1px 7px; border-radius: 6px; font-weight: 700 }
+.cond.turf { background: var(--turf-soft); color: var(--turf) }
+.cond.dirt { background: var(--dirt-soft); color: var(--dirt) }
+.rh .warn { font-size: .76rem; color: var(--flag); font-weight: 700 }
+.rh .nextlabel { font-size: .74rem; font-weight: 700; color: var(--turf); letter-spacing: .04em }
+/* レースの形の札（検証計画 NK1。12/10 のはっさくさん「抜けて上なら指数をハッキリ・拮抗ならハッキリ拮抗」） */
+.weak { padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--flag-soft); font-size: .84rem; line-height: 1.55 }
+.weak b { color: var(--flag) }
+.weak .bet { font-family: var(--f-num); font-weight: 700; color: var(--ink) }
+.shape { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: .9rem }
+.shape .lb { font-weight: 800; font-size: .85rem; padding: 1px 9px; border-radius: 6px; letter-spacing: .04em; white-space: nowrap }
+.shape.s1 .lb { background: var(--turf); color: var(--card) }
+.shape.s2 .lb { background: var(--turf-soft); color: var(--turf); box-shadow: inset 0 0 0 1px var(--turf) }
+.shape.s0 .lb { background: var(--bar-bg); color: var(--muted) }
+.shape .bet { font-family: var(--f-num); font-weight: 700 }
+.shape .note { color: var(--muted); font-size: .8rem }
+.shape-mini { font-weight: 800; font-size: .78rem; padding: 0 7px; border-radius: 6px; white-space: nowrap }
+.shape-mini.s1 { background: var(--turf); color: var(--card) }
+.shape-mini.s2 { background: var(--turf-soft); color: var(--turf); box-shadow: inset 0 0 0 1px var(--turf) }
+.shape-mini.s0 { background: var(--bar-bg); color: var(--muted) }
+.hr .bar.lead span { background: var(--turf); color: var(--card); border-radius: 5px; font-weight: 800; text-align: center }
+/* 馬の行：スマホでは1行目に馬名と印、2行目に棒と数字（馬名が細切れにならないように）。広い画面では1行に並べる */
+.hr { display: grid; grid-template-columns: 1.7rem 2.1rem minmax(0, 1fr); column-gap: 8px; row-gap: 3px; align-items: center;
+  padding: 7px 12px; border-top: 1px solid var(--line); font-variant-numeric: tabular-nums }
+.hr .rk { grid-row: 1 / span 2; font-family: var(--f-num); color: var(--muted); text-align: right }
+.hr .um { grid-row: 1 / span 2; font-family: var(--f-num); font-weight: 600; text-align: right }
+.hr .hn { grid-column: 3; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0 }
+.hr .hn .n { font-weight: 700; overflow-wrap: anywhere }
+.hr .st { grid-column: 3; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); column-gap: 6px; align-items: center }
+.hr .bar i { display: none }
+.hr .bar { justify-content: flex-end }
+.hr .tv { font-family: var(--f-num); text-align: right; font-weight: 600 }
+.hr .p1 { font-family: var(--f-num); text-align: right; color: var(--muted) }
+.hr.hd { padding-block: 5px 3px; font-size: .7rem; color: var(--muted); letter-spacing: .04em; border-top: 0; white-space: nowrap }
+.hr.hd .rk, .hr.hd .um, .hr.hd .p1 { font-family: inherit; font-weight: 400; grid-row: auto }
+.hr.hd .hn { display: none }
+.hr.hd .st { grid-row: 1 }
+.hr.hd .st > span { text-align: right; font-size: .64rem; letter-spacing: 0 }
+.hr.top3 .um, .hr.top3 .hn .n { color: var(--ink) }
+.hr.low { color: var(--muted) }
+.hr.low .hn .n { font-weight: 400 }
+@media (max-width: 360px) {      /* 小さいスマホ：列と字を詰める */
+  .hr { grid-template-columns: 1.4rem 2rem minmax(0, 1fr); column-gap: 6px; padding-inline: 8px }
+  .hr .st { column-gap: 4px }
+  .hr .p1, .hr .tv, .bar span { font-size: .84rem }
+}
+@media (min-width: 600px) {
+  .hr { grid-template-columns: 1.7rem 2.1rem minmax(9rem, 1fr) minmax(330px, 1.5fr) }
+  .hr .rk, .hr .um { grid-row: auto }
+  .hr .st { grid-column: 4; grid-template-columns: minmax(96px, 1.6fr) repeat(4, 3.4rem) }
+  .hr .bar i { display: block }
+  .hr .bar { justify-content: flex-start }
+  .hr.hd .st > span:first-child { text-align: left }
+  .hr.hd .hn { display: block; grid-column: 3 }
+}
+.bar { display: flex; align-items: center; gap: 6px }
+.bar i { display: block; height: 8px; border-radius: 4px; background: var(--bar-bg); flex: 1; position: relative; overflow: hidden }
+.bar i b { position: absolute; inset: 0 auto 0 0; background: var(--bar); border-radius: 4px }
+.bar span { font-family: var(--f-num); font-size: .95rem; font-weight: 600; width: 2em; text-align: right }
+/* 数字の切りかえ（割り振り／来る見込み） */
+.mode { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: .8rem; color: var(--muted); padding-bottom: 8px }
+.mode button { font: inherit; font-size: .8rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 3px 10px; cursor: pointer }
+.mode button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card) }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px }
+.tag { font-size: .7rem; padding: 0 6px; border-radius: 5px; border: 1px solid var(--line); color: var(--muted); white-space: normal; overflow-wrap: anywhere; max-width: 100%; min-width: 0 }
+.tag.run { border-color: var(--turf); color: var(--turf) }
+.tag.s-nige { background: var(--turf); border-color: var(--turf); color: var(--card); font-weight: 700 }
+.tag.s-senko { border-color: var(--turf); color: var(--turf); font-weight: 700 }
+.tag.s-sashi { border-color: var(--dirt); color: var(--dirt) }
+.tag.s-oikomi { border-color: var(--line); color: var(--muted) }
+.rh .pace { font-size: .76rem; color: var(--muted) }
+.tag.flag { background: var(--flag-soft); border-color: var(--flag); color: var(--flag); font-weight: 700 }
+.tag.up { background: var(--turf-soft); border-color: var(--turf); color: var(--turf); font-weight: 700 }
+.tag.down { border-style: dashed }
+.tag.star { background: var(--star-soft); border-color: var(--star-line); color: var(--star); font-weight: 700 }
+.tag.nk { background: var(--star-soft); border-color: var(--star-line); color: var(--star); font-weight: 700 }
+.tag.fu { background: var(--warn-soft); border-color: var(--warn); color: var(--warn); font-weight: 700 }
+.funote { margin: 0; padding: 6px 12px; border-left: 3px solid var(--warn); border-bottom: 1px solid var(--line); background: var(--warn-soft); color: var(--ink); font-size: .85rem; line-height: 1.5; overflow-wrap: anywhere }
+.funote b { color: var(--warn) }
+.funote .fuh { font-weight: 700 }
+.funote .futry { margin-left: 6px; font-size: .72rem; padding: 0 6px; border: 1px solid var(--warn); border-radius: 5px; color: var(--warn); font-weight: 700; white-space: nowrap }
+.funote .fus { color: var(--muted); font-size: .8rem }
+.funote .bet { font-family: var(--f-num) }
+.pairs { padding: 8px 12px 10px; font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: 4px 12px }
+.pairs b { font-family: var(--f-num); color: var(--ink); font-weight: 600 }
+.empty { color: var(--muted); padding: 20px 4px }
+/* 窓口で使う早見表（検証計画 KG1）：ページの「順」（3着内の見込みの順）× 窓口の人気 → 3着内に来た率・2着までに来た率 */
+.haya { margin: 10px 0 2px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); overflow: hidden }
+.haya summary { padding: 9px 12px; font-weight: 800; font-size: .92rem; cursor: pointer }
+.haya .hb { padding: 0 12px 11px }
+.haya p { margin: 0 0 7px; font-size: .84rem; line-height: 1.55; overflow-wrap: anywhere }
+.haya table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: .84rem }
+.haya th, .haya td { border-top: 1px solid var(--line); padding: 5px 2px; text-align: center; font-weight: 600 }
+.haya thead th { border-top: 0; color: var(--muted); font-size: .74rem }
+.haya tbody th { text-align: left; white-space: nowrap }
+.haya td b { font-family: var(--f-num); font-size: 1rem; display: block; line-height: 1.25 }
+.haya td span { font-family: var(--f-num); font-size: .7rem; color: var(--muted); display: block; line-height: 1.25 }
+.haya td.hi { background: var(--turf-soft) }
+.haya td.hi b { color: var(--turf) }
+.haya .hs { margin: 8px 0 0; color: var(--muted); font-size: .76rem }
+/* 昼の見直し（検証計画 EM1）：直したレースの印、馬体重の増減、朝からの変わり */
+.rh .mid { font-size: .74rem; font-weight: 700; color: var(--card); background: var(--turf); border-radius: 6px; padding: 1px 7px }
+.tag.wt { font-family: var(--f-num) }
+.tag.wt.plus { border-color: var(--flag); color: var(--flag) }
+.tag.wt.minus { border-color: var(--turf); color: var(--turf) }
+.hr .jf { flex-basis: 100%; font-size: .74rem; line-height: 1.5; color: var(--muted) }
+.hr .jf b { color: var(--ink); font-weight: 700 }
+.hr .chg { font-size: .66rem; color: var(--muted); font-family: var(--f-num) }
+@media (prefers-reduced-motion: no-preference) { nav.tabs button { transition: background .15s, color .15s } }
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>__TITLE__</h1>
+    <div class="sub" id="made"></div>
+    <details class="haya" id="haya" open>
+      <summary>窓口で使う早見表（3着内に来た率）</summary>
+      <div class="hb">
+        <p>表の「順」と、窓口の人気を合わせて見ます。太字が3着内（ワイド）、下が2着まで（馬連）です。</p>
+        <table><thead><tr><th scope="col"></th><th scope="col">1〜3番人気</th><th scope="col">4〜6番人気</th><th scope="col">7番人気〜</th></tr></thead><tbody><tr><th scope="row">順 1</th><td class="hi"><b>76%</b><span>2着まで 64%</span></td><td><b>42%</b><span>2着まで 30%</span></td><td>—</td></tr><tr><th scope="row">順 2〜3</th><td class="hi"><b>60%</b><span>2着まで 42%</span></td><td><b>40%</b><span>2着まで 24%</span></td><td><b>24%</b><span>2着まで 14%</span></td></tr><tr><th scope="row">順 4〜5</th><td><b>45%</b><span>2着まで 29%</span></td><td><b>30%</b><span>2着まで 16%</span></td><td><b>19%</b><span>2着まで 9%</span></td></tr><tr><th scope="row">順 6〜</th><td><b>32%</b><span>2着まで 20%</span></td><td><b>20%</b><span>2着まで 11%</span></td><td><b>8%</b><span>2着まで 4%</span></td></tr></tbody></table>
+        <p class="hs">盛岡・水沢・園田・姫路・笠松の2021〜26年、25,993レース（1/4からの新しいAIで数え直した数）。ほかの場（名古屋・金沢・佐賀・高知・門別・南関東）でも、どの欄も2ポイント以内で同じでした。「—」は数が少ない所です。</p>
+      </div>
+    </details>
+    <details class="how">
+      <summary>見方</summary>
+      <ul>
+        <li><b>1/4からAIを作り直しました。</b>新しく見るようになったのは3つです。①中央で走った時の着順・着差・相手の強さ、②騎手・厩舎・父・母の父・馬主・牧場の名前、③その馬の過去10走を1走ずつ（今回と条件が近い走りを重く見ます）。2021〜26年の5場で、AIの上位3頭に1着と2着が両方入った割合は 43.9%→<b>44.7%</b>（人気順 46.2%）、1位と2位のワイドは 42.5%→<b>43.1%</b>（人気順 44.3%）です。</li>
+        <li><b>「AIが弱い馬・AIが弱いレース」</b>は、初出走の馬がいるレースに出ます。前の走りが無いので、血統と人だけで見ています。初出走が3頭以上のレースで上位3頭に1・2着が入った割合は、AI 45%・人気順 65%。人気の方を重く見てください。中央から地方に来て初戦の馬は、1/4から中央での成績も見ているので、この印から外しました（2頭以上いるレースで AI 48%・人気順 48%）。「中央での直近3走」は馬名の下に出しています。</li>
+        <li id="midhow" hidden><b>昼の見直し</b>：レースの1時間ほど前に出る馬体重と、その日の前のレースの結果から出す「内の有利さ」を入れて、まだ走っていないレースの数字を直しています（「昼に見直し」と出ます）。前走から4〜9kg増えた馬は1着の見込みを0.92倍、4〜9kg減った馬は1.11倍にしています。数字の下の小さい字は、朝からの変わりです。</li>
+        <li>馬の走りと成績だけの評価で、今回の人気・オッズは見ていません。1着も3着内も、人気順の方がまだ少し当たります。AIと人気を見くらべて、ずれている馬を探すのに使ってください。</li>
+      </ul>
+      <details class="sub"><summary>数字の読み方</summary><ul>
+        <li><b>指数</b>＝AIの評価を1つの数にしたもの。50がこのレースの平均の馬で、10上がるごとに1着の見込みが2倍（60＝2倍、70＝4倍、40＝半分）。同じレースの中だけでくらべます。並びは3着内の見込みの順です。</li>
+        <li><b>1着・連対・3着内</b>：「割り振り」は、レース全体で100%になるように分けた数（1着の席、1〜2着の2つの席、1〜3着の3つの席を、どの馬がどれだけ取りそうか）。その馬が来る見込みそのものは「来る見込み」に切りかえると出ます（連対は割り振りのほぼ2倍、3着内はほぼ3倍）。</li>
+        <li><b>平均タイム</b>＝前の3走のタイム指数の平均。レースをまたいでくらべられる数です。80＝その場・その距離の勝ち馬のふつうの速さで、1000mあたり0.1秒速いごとに＋1。その日の馬場の速さも直しています。</li>
+        <li><b>頭向き</b>＝来れば半分以上は1着、<b>ヒモ向き</b>＝来ても2・3着が多い見込み。</li>
+        <li><b>脚質</b>：逃げ＝先頭に立つ見込みがレースで一番（3割以上）、先行＝最初の角で3番手以内の見込みが5割以上、差し＝その見込みが2.5割以上か、前の3走の4角が前から6割以内、追込＝それより後ろ。何も無い馬は前の走りの記録がありません。</li>
+        <li>出走取消は、ページを作った時までに分かった分を外して計算し直しています（「取消 4番を外した」）。そのあとの取消は入っていません。</li>
+        <li>「次のレースへ」で、まだ発走していない次のレースまで飛びます。終わったレースは1行にたたみます（押すと開きます）。</li>
+      </ul></details>
+      <details class="sub"><summary>印の意味</summary><ul>
+        <li id="zhow" hidden><span class="tag up">市場より来やすい型</span> <span class="tag up">市場よりかなり来やすい型</span> <span class="tag down">市場より来にくい型</span>＝朝の材料だけで見た「人気とのずれ」の目印（上位1割・上位5%・下位1割）。2021〜26年は、同じ人気の順の馬とくらべて、来やすい型は1.3倍ほど、来にくい型は0.35倍ほど1着に来ました。単勝の戻りは来やすい型で9割前後、来にくい型で3割弱です。買えば得という印ではなく、来にくい型を買う前にもう一度考えるための目印です。うしろの言葉（騎手、近走の着順と着差 など）は、人気がそこを重く見すぎ・軽く見すぎとAIが見た理由です。</li>
+        <li><span class="tag star">★ 窓口で4〜6番人気なら単勝</span>＝かなり来やすい型の馬（5場だけ。指数1位の馬には付けません）。窓口で4〜6番人気の時の単勝の戻りは、2018〜20年・2021〜23年・2024〜26年のどの期間も100%を超え、2025〜26年は約104%でした。年によるぶれが大きく（105〜157%）、外れが続く時もあります。人気は窓口で確かめてください。1レースに2頭いたら、決まりでは2頭とも買います。</li>
+        <li><span class="tag fu">1番人気なら不安</span>（試し）：名古屋・金沢・佐賀・高知・門別で、人気になりやすいのに朝の材料で見ると来にくい馬。窓口でこの馬が1番人気なら、レースの上の赤い枠のとおりにします（来やすい型のうち窓口で4〜9番人気の馬の単勝を100円ずつ・この馬はワイドに入れない）。1番人気が別の馬なら何もしません。過去9年では約117%でしたが、2025〜26年は約99%です。試すなら少額で。</li>
+        <li><b>出遅れ癖</b>＝ふだん前の方にいる馬が、前の5走で2回以上、最初の角で後ろ4分の1にいた馬。次もまた後ろになるのは4回に1回ほど（ほかの馬は9回に1回）。AIの評価はもう下がっているので、避ける理由にはなりません。</li>
+        <li><b>「中央から初戦」「ほかの地方から初戦（大井）」</b>などは、5場で初めて走る馬です。カッコは来る前に走っていた場です。</li>
+        <li><span class="tag nk">能検が速い［試し］窓口で9番人気までなら単勝</span>（盛岡・水沢の開催日だけ）：能力検査のあと最初のレースを走る馬のうち、検査のタイムが基準より1000mあたり0.7秒以上速かった馬。2021〜23年 105%・2024〜26年 125%でしたが、年ごとに 68〜170% とぶれるので試しです。</li>
+      </ul></details>
+      <details class="sub"><summary>買う時の目安（5場、2021〜26年）</summary><ul>
+        <li><b>レースの形</b>（はっさくさんの決め方）：<b>1頭抜け</b>＝指数の1位と2位の差が10以上。軸は1位で、ワイドの相手は指数55以上の馬を2頭まで。<b>2頭抜け</b>＝指数の3位が50未満。1・2位のワイド。<b>拮抗</b>＝どちらでもない。</li>
+        <li>当たり方：1頭抜け（全体の44%）は1位の1着 55%・3着内 83%、相手がいるレースのワイド（2点まで）52%。2頭抜け（10%）はワイド 58%。拮抗（47%）は1位の1着 31%・3着内 65%、1・2位のワイド 35%。拮抗で軸を決めるなら、窓口の1番人気の方が少し当たります（戻りは同じ）。</li>
+        <li><b>ワイド</b>：1位から相手へ流した時に1点でも当たる率は、相手1点 43%・2点 61%・3点 68%・4点 72%（1位の3着内が70%以上のレースなら 51・70・77・80%）。相手は一覧の順でかまいません。</li>
+        <li><b>馬連</b>の相手を2位と3位で迷ったら、連対の数字が高い方。たいていは2位のままです。</li>
+        <li><b>当日の馬体重</b>（窓口やパドックの掲示）：前走から4〜9kg増えた馬は、同じ人気の馬より来にくく、単勝の戻りは69%ほど（4〜9kg減った馬は81%、増減3kg以内は76%）。</li>
+        <li><b>締切前のオッズ</b>：2分前ごろの表示から確定までに、当たった馬の単勝は平均7%、馬複は11%ほど下がっていました（10/25〜11/17、195レース）。AIの上位の組と、2〜3番人気で勝った馬ほど下がります。</li>
+        <li>「当たりやすさ」の目安で、買えば得という意味ではありません。</li>
+      </ul></details>
+      <details class="sub"><summary>これまでの直し</summary><ul>
+        <li>1/4 AIを作り直し（上のとおり）。1/2 地方の14場ぜんぶのレースで学ぶ形に。12/16 ワイドの組に3着内の見込みも使う。12/14 3着内の見込みを帯ごとに実際と合わせる。12/13 前走の馬体重と斤量÷体重で1着を直す（510kg以上は1割ほど多く、420kg未満や斤量比0.13以上は1〜2割少なく勝っていた）。12/13 1着≤連対≤3着内になるようにそろえる。12/11 ローテーションと、馬場ごとの成績を足す。11/21 来る前の場の分を直す。11/16 相手の強さの点数と、前走の相手のその後を足す。</li>
+      </ul></details>
+    </details>
+  </header>
+  <nav class="tabs" id="tabs" aria-label="表示の切りかえ"></nav>
+  <div class="mode" id="mode">数字：<button type="button" data-m="share">割り振り（足して100%）</button><button type="button" data-m="prob">来る見込み</button><button type="button" class="go2" id="gonow2">次のレースへ ↓</button></div>
+  <main class="list" id="list"></main>
+  <button type="button" class="gonow" id="gonow">次のレースへ</button>
+</div>
+
+<script>
+const DATA = __DATA__;
+const ORDER = ['盛岡', '水沢', '園田', '姫路', '笠松', '名古屋', '佐賀'];
+const places = [...new Set(DATA['レース'].map(r => r['場']))].sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+const views = ['発走順', ...places];
+let view = '発走順';
+try { const v = localStorage.getItem('nar-rank-view'); if (v && views.includes(v)) view = v; } catch (e) {}
+if (DATA['レース'].some(r => r['馬'].some(h => h['型']))) document.getElementById('zhow').hidden = false;
+if (DATA['昼の見直し']) document.getElementById('midhow').hidden = false;
+document.getElementById('made').textContent = '計算した時刻 ' + DATA['作った時刻'] + (DATA['昼の見直し'] ? '・昼の見直し ' + DATA['昼の見直し']['時刻'] : '') + '・' + DATA['レース'].length + 'レース';
+
+(() => {      // 早見表をたたんだら、次に開いたときもたたんだまま（端末の中だけに覚える）
+  const d = document.getElementById('haya'); if (!d) return;
+  try { if (localStorage.getItem('nar-haya') === 'closed') d.open = false; } catch (e) {}
+  d.addEventListener('toggle', () => { try { localStorage.setItem('nar-haya', d.open ? 'open' : 'closed'); } catch (e) {} });
+})();
+let mode = 'share';
+let fold = false;      // 「次のレースへ」を押したら、終わったレースをたたむ
+try { const m = localStorage.getItem('nar-rank-mode'); if (m === 'share' || m === 'prob') mode = m; } catch (e) {}
+document.querySelectorAll('#mode button[data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; try { localStorage.setItem('nar-rank-mode', mode); } catch (e) {} render(); }));
+// 足して100にそろえる（大きい余りから1ずつ足す）。どれかが無いときは null
+function to100(vals) {
+  if (vals.some(v => v == null)) return vals.map(() => null);
+  const t = vals.reduce((a, b) => a + b, 0); if (!t) return vals.map(() => 0);
+  const raw = vals.map(v => v * 100 / t), fl = raw.map(Math.floor); let left = 100 - fl.reduce((a, b) => a + b, 0);
+  raw.map((v, i) => [v - fl[i], i]).sort((a, b) => b[0] - a[0]).forEach(([, i]) => { if (left > 0) { fl[i]++; left--; } });
+  return fl;
+}
+// 指数（ファイルに無いときは1着の見込みから出す。50＝平均の馬、10で2倍）
+function idxOf(h, n) { if (h['指数'] != null) return h['指数']; const p = Math.max(h['一着'], 0.5) / 100; return Math.round(Math.min(100, Math.max(0, 50 + 10 / Math.LN2 * Math.log(p * n)))); }
+// レースの形の札（検証計画 NK1。はっさくさんの決め方）：1頭抜け＝指数の1位と2位の差が10以上（軸＝1位、相手＝ほかの指数55以上を高い順に2頭まで）。
+// 2頭抜け＝そうでなく、指数の3位が50未満（1・2位のワイド）。拮抗＝どちらでもない。同じ指数なら1着の見込みの高い方を上にする
+function shapeOf(r) {
+  const n = r['馬'].length;
+  if (n < 3) return null;
+  const hs = r['馬'].map(h => ({ h, ix: idxOf(h, n), p: h['p1'] ?? (h['一着'] ?? 0) / 100 })).sort((a, b) => (b.ix - a.ix) || (b.p - a.p));
+  const gap = hs[0].ix - hs[1].ix;
+  if (gap >= 10) return { kind: 1, gap, lead: [hs[0].h], mates: hs.slice(1).filter(x => x.ix >= 55).slice(0, 2).map(x => x.h) };
+  if (hs[2].ix < 50) return { kind: 2, gap, lead: [hs[0].h, hs[1].h], mates: [] };
+  return { kind: 0, gap, lead: [], mates: [] };
+}
+function idxTopN(r, k) {      // 指数の上位k頭（並べ方は idxTop と同じ）
+  const n = r['馬'].length;
+  return r['馬'].map(h => ({ h, ix: idxOf(h, n), p: h['p1'] ?? (h['一着'] ?? 0) / 100 })).sort((a, b) => (b.ix - a.ix) || (b.p - a.p)).slice(0, k).map(o => o.h['馬番']);
+}
+const FU_TH = { '名古屋': -0.346, '金沢': -0.346, '佐賀': -0.344, '高知': -0.344, '門別': -0.283 };      // 1番人気なら不安：外の場のうち窓口で買える場だけ（南関東は買えない＝はっさくさん 12/22。検証計画 GS1b・TR2。まとまりごとの 2024〜26年の1番人気の f の下から1割。5場は2025〜26年に落ちたので出さない）
+function fuOf(r) {
+  const th = FU_TH[r['場']]; if (th == null) return [];
+  const t3 = new Set(idxTopN(r, 3));
+  return r['馬'].filter(h => t3.has(h['馬番']) && h['f'] != null && h['f'] <= th);
+}
+function idxTop(r) {
+  const n = r['馬'].length;
+  const hs = r['馬'].map(h => ({ h, ix: idxOf(h, n), p: h['p1'] ?? (h['一着'] ?? 0) / 100 })).sort((a, b) => (b.ix - a.ix) || (b.p - a.p));
+  return hs.length ? hs[0].h['馬番'] : null;
+}
+const FIVE = new Set(['盛岡', '水沢', '園田', '姫路', '笠松']);
+function shapeLine(sp, place) {
+  if (!sp) return '';
+  const up = h => (h['型'] || '').includes('来やすい');
+  if (sp.kind === 1) {
+    const a = sp.lead[0]['馬番'];
+    return `<div class="shape s1"><span class="lb">1頭抜け</span><span>軸 <b class="bet">${a}番</b>（指数2位と${sp.gap}差）</span>` +
+      (sp.mates.length ? `<span>ワイド <b class="bet">${sp.mates.map(m => a + '-' + m['馬番']).join('・')}</b></span>` : '<span class="note">相手なし（指数55以上の馬がいない）</span>') +
+      (up(sp.lead[0]) ? '<span class="note">軸は来やすい型</span>' : '') + '</div>';
+  }
+  if (sp.kind === 2) return `<div class="shape s2"><span class="lb">2頭抜け</span><span>ワイド <b class="bet">${sp.lead[0]['馬番']}-${sp.lead[1]['馬番']}</b></span>` +
+    (sp.lead.some(up) ? '<span class="note">来やすい型あり</span>' : '') + '</div>';
+  return `<div class="shape s0"><span class="lb">拮抗</span><span class="note">抜けた馬なし（1位と2位の差${sp.gap}）</span>` +
+    (FIVE.has(place) ? '<span>軸にするなら窓口の1番人気</span>' : '') + '</div>';      // 検証計画 WN4（12/24）：指数の1位より1番人気を軸にする方が、ワイド2点の当たりが増える（戻りは同じ）。5場だけで確かめた
+}
+// AIが弱い馬：初出走の馬（前の走りが無い）。中央から初戦の馬は、1/4 から中央での成績も見ているので外した（検証計画 CJ1）
+function weakLine(r) {
+  const d = r['馬'].filter(h => h['印'] === '初出走'), no = a => a.map(h => h['馬番']).sort((x, y) => x - y).map(x => `<span class="bet">${x}番</span>`).join('・');
+  if (d.length >= 3) return `<div class="weak"><b>AIが弱いレース</b>：初出走が${d.length}頭。AIの順より、窓口の人気を重く見る</div>`;
+  if (d.length) return `<div class="weak"><b>AIが弱い馬</b>：${no(d)}（初出走）。前の走りが無いので、AIの数字は割り引く</div>`;
+  return '';
+}
+const tabs = document.getElementById('tabs');
+views.forEach(v => {
+  const b = document.createElement('button'); b.type = 'button'; b.id = 'tab-' + v; b.textContent = v;
+  b.addEventListener('click', () => { view = v; try { localStorage.setItem('nar-rank-view', v); } catch (e) {} render(); });
+  tabs.appendChild(b);
+});
+
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function minutes(hhmm) { const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm || ''); return m ? (+m[1]) * 60 + (+m[2]) : null; }
+function nowMinutesJST() {
+  const d = new Date(); const jst = new Date(d.getTime() + (d.getTimezoneOffset() + 540) * 60000);
+  const ymd = jst.getFullYear() * 10000 + (jst.getMonth() + 1) * 100 + jst.getDate();
+  return { ymd: String(ymd), min: jst.getHours() * 60 + jst.getMinutes() };
+}
+
+function raceCard(r, state) {
+  const sd = r['芝ダ'] === '芝' ? 'turf' : 'dirt';
+  const isNew = /新馬/.test(r['レース名'] || '');
+  const front = r['馬'].filter(h => h['脚質'] === '逃げ' || h['脚質'] === '先行').length;
+  const n = r['馬'].length;
+  const mid = /^直した/.test(r['昼の見直し'] || '');
+  const sh1 = to100(r['馬'].map(h => h['一着'])), sh2 = to100(r['馬'].map(h => h['連対'] ?? null)), sh3 = to100(r['馬'].map(h => h['三着内']));
+  const m1 = mid ? to100(r['馬'].map(h => h['朝の一着'] ?? null)) : [], m3 = mid ? to100(r['馬'].map(h => h['朝の三着内'] ?? null)) : [];      // 朝の数字も同じ割り振りで出す
+  const sp = shapeOf(r); const leadNo = new Set(sp ? sp.lead.map(h => h['馬番']) : []);
+  const fu = fuOf(r), fuNo = new Set(fu.map(h => h['馬番']));
+  const ups = r['馬'].filter(h => h['f'] != null && h['f'] >= 0.2964);      // 来やすい型（かなり含む）。外の場は型の札を出していないので f で選ぶ
+  const fuLine = fu.length ? (() => {      // 試し（検証計画 TR1）：条件と、するときの中身を分けて書く
+    const who = fu.map(f => `<b class="bet">${f['馬番']}番</b>`).join(' か ');
+    const buy = ups.length ? `${ups.map(u => `<b class="bet">${u['馬番']}番</b>`).join('・')}のうち、窓口で4〜9番人気の馬の単勝を買う（100円ずつ）` : '単勝は買わない（来やすい型の馬がいない）';
+    const ex = fu.length === 1 ? `${fu[0]['馬番']}番` : 'その1番人気の馬';
+    return `<div class="funote"><div class="fuh">窓口で ${who} が1番人気なら<span class="futry">試し</span></div>` +
+      `<div>→ ${buy}</div><div>→ ${ex}はワイドに入れない</div><div class="fus">1番人気が別の馬なら、何もしない</div></div>`;
+  })() : '';
+  const topNo = idxTop(r);      // 指数1位の馬には★を出さない（検証計画 ST1：77%が1番人気になり、4〜6番人気になった時も戻りが100%未満）
+  const rows = r['馬'].map((h, k) => {
+    const tags = [];
+    // 平均タイム指数（過去3走）：80＝その場・距離の勝ち馬のふつうの速さ、1000mあたり0.1秒速いごとに＋1
+    const tv = h['タイム平均'] == null ? '—' : Math.round(80 + 10 * h['タイム平均']);
+    const SC = { '逃げ': 's-nige', '先行': 's-senko', '差し': 's-sashi', '追込': 's-oikomi' };
+    if (h['脚質']) tags.push(`<span class="tag ${SC[h['脚質']] || 'run'}" title="先頭の見込み ${h['逃げ見込み']}%・3番手以内の見込み ${h['先行見込み']}%">${esc(h['脚質'])}</span>`);
+    if (h['向き']) tags.push(`<span class="tag">${esc(h['向き'])}</span>`);
+    if (h['出遅れ癖']) tags.push('<span class="tag">出遅れ癖</span>');      // 検証計画 SG1（印だけ。AIの数字には入れていない）
+    if (h['能検']) {      // 検証計画 AB1・AB2（盛岡・水沢の、能力検査のあとの最初のレース）
+      const k = h['能検'], d = k['差'], md = k['日'] ? `${+k['日'].slice(4, 6)}/${+k['日'].slice(6)}` : '';
+      const tip = `能力検査 ${md} ${k['場'] || ''}${k['距離'] || ''}m ${k['タイム'] || ''}${d != null ? `（基準より1000mあたり${Math.abs(d).toFixed(1)}秒${d <= 0 ? '速い' : '遅い'}）` : ''}${k['不合格あり'] ? '・前に不合格あり' : ''}`;
+      if (k['帯'] === '速い') tags.push(`<span class="tag nk" title="${esc(tip)}">能検が速い［試し］窓口で9番人気までなら単勝</span>`);
+      else tags.push(`<span class="tag" title="${esc(tip)}">能検${k['帯'] ? 'が' + esc(k['帯']) : ''}${d != null ? `（${d <= 0 ? '−' : '+'}${Math.abs(d).toFixed(1)}秒）` : ''}</span>`);
+    }
+    if (h['印']) tags.push(`<span class="tag">${esc(h['印'])}${h['来た場'] ? '（' + esc(h['来た場']) + '）' : ''}</span>`);
+    if (h['不利明け']) h['不利明け'].split('・').forEach(t => tags.push(`<span class="tag flag">${esc(t)}</span>`));
+    if (h['型']) tags.push(`<span class="tag ${h['型'].includes('来やすい') ? 'up' : 'down'}">${esc(h['型'])}${h['理由'] ? '：' + esc(h['理由']) : ''}</span>`);
+    if (h['型'] && h['型'].includes('かなり来やすい') && ['盛岡', '水沢', '園田', '姫路', '笠松'].includes(r['場']) && h['馬番'] !== topNo) tags.push(`<span class="tag star">★ 窓口で4〜6番人気なら単勝</span>`);      // 5場だけ（SN8：外の場では成り立たなかった）
+    if (fuNo.has(h['馬番'])) tags.push('<span class="tag fu">1番人気なら不安</span>');      // 試し（検証計画 FV8）
+    if (h['体重増減'] != null) { const z = h['体重増減']; tags.push(`<span class="tag wt ${z >= 4 ? 'plus' : (z <= -4 ? 'minus' : '')}">馬体重 ${z > 0 ? '+' : ''}${z}kg</span>`); }
+    const cls = h['順位'] <= 3 ? 'top3' : (h['三着内'] < 10 ? 'low' : '');
+    const ix = idxOf(h, n);
+    const pct = v => v == null ? '—' : v + '%';
+    const [v1, v2, v3] = mode === 'share' ? [sh1[k], sh2[k], sh3[k]] : [h['一着'], h['連対'] ?? null, h['三着内']];
+    const [a1, a3] = mode === 'share' ? [m1[k], m3[k]] : [h['朝の一着'], h['朝の三着内']];
+    const chg = (mid && a1 != null && (a1 !== v1 || a3 !== v3)) ? `<span class="chg">朝は 1着${a1}%・3着内${a3}%</span>` : '';
+    return `<div class="hr ${cls}"><span class="rk">${h['順位']}</span><span class="um">${h['馬番']}</span>` +
+      `<div class="hn"><span class="n">${esc(h['馬名'])}</span>${tags.join('')}${chg}${h['中央の走り'] ? `<div class="jf"><b>中央</b> ${esc(h['中央の走り']['通算'])}<br>${h['中央の走り']['直近'].map(esc).join('<br>')}</div>` : ''}</div>` +
+      `<div class="st"><div class="bar${leadNo.has(h['馬番']) ? ' lead' : ''}"><i><b style="width:${ix}%"></b></i><span>${ix}</span></div>` +
+      `<span class="tv">${tv}</span><span class="p1">${pct(v1)}</span><span class="p1">${pct(v2)}</span><span class="p1">${pct(v3)}</span></div></div>`;
+  }).join('');
+  const wides = (r['ワイド'] || []).map(p => `<span>${esc(p['組'])} <b>${p['見込み']}%</b></span>`).join('');
+  const pairs = (r['馬連'] || []).map(p => `<span>${esc(p['組'])} <b>${p['見込み']}%</b></span>`).join('');
+  const any3 = r['三組'] != null ? `<span>3組のどれか <b>${r['三組']}%</b></span>` : '';
+  return `<article class="race ${state}" id="r-${esc(r['場'])}-${r['R']}">` +
+    `<div class="rh"><span class="no">${esc(r['場'])}${r['R']}R</span><span class="t">${esc(r['発走'])}</span>` +
+    `<span class="nm">${esc(r['レース名'])}${r['格'] ? '（' + esc(r['格']) + '）' : ''}</span>` +
+    `<span class="cond ${sd}">${esc(r['芝ダ'])}${esc(r['距離'])}m</span><span class="t">${r['頭数']}頭</span>` +
+    (r['馬場'] ? `<span class="t">馬場 ${esc(r['馬場'])}</span>` : '') + `<span class="pace">前に行く馬 ${front}頭</span>` +
+    (isNew ? '<span class="warn">新馬：人気を重く</span>' : '') + (mid ? '<span class="mid">昼に見直し</span>' : '') +
+    (r['取消'] ? `<span class="warn">取消 ${esc(r['取消'])}番を外した</span>` : '') +
+    (state === 'next' ? '<span class="nextlabel">次のレース</span>' : '') + `</div>` + weakLine(r) + shapeLine(sp, r['場']) + fuLine +
+    `<div class="hr hd"><span class="rk">順</span><span class="um">馬番</span><div class="hn">馬名</div>` +
+    `<div class="st"><span>指数</span><span>平均タイム</span><span class="p1">1着</span><span class="p1">連対</span><span class="p1">3着内</span></div></div>${rows}` +
+    (pairs ? `<div class="pairs"><span>馬連</span>${pairs}${any3}</div>` : '') +
+    (wides ? `<div class="pairs"><span>ワイド</span>${wides}</div>` : '') + `</article>`;
+}
+
+function render() {
+  views.forEach(v => document.getElementById('tab-' + v).setAttribute('aria-pressed', String(v === view)));
+  document.querySelectorAll('#mode button[data-m]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.m === mode)));
+  let rs = DATA['レース'].slice();
+  if (view === '発走順') rs.sort((a, b) => (minutes(a['発走']) ?? 9999) - (minutes(b['発走']) ?? 9999));
+  else rs = rs.filter(r => r['場'] === view).sort((a, b) => a['R'] - b['R']);
+  const now = nowMinutesJST(); const today = now.ymd === DATA['日付'];
+  let nextKey = null;
+  if (today) { const up = DATA['レース'].filter(r => (minutes(r['発走']) ?? -1) >= now.min).sort((a, b) => minutes(a['発走']) - minutes(b['発走'])); if (up.length) nextKey = up[0]['場'] + up[0]['R']; }
+  const list = document.getElementById('list');
+  const items = rs.map(r => {
+    const t = minutes(r['発走']); let st = '';
+    if (today && t != null && t < now.min) st = 'past';
+    if (nextKey === r['場'] + r['R']) st = 'next';
+    return [st, r];
+  });
+  const nPast = items.filter(x => x[0] === 'past').length;
+  const folded = fold && today && nPast > 0 && nPast < items.length;      // 終わったレースをたたむ（まだのレースが残っているときだけ）
+  const show = folded ? items.filter(x => x[0] !== 'past') : items;
+  list.innerHTML = (folded ? `<button type="button" class="fold" id="unfold">終わったレース ${nPast}（押すと開く）</button>` : '') +
+    (rs.length ? show.map(x => raceCard(x[1], x[0])).join('') : '<p class="empty">レースがありません。</p>');
+  const u = document.getElementById('unfold'); if (u) u.addEventListener('click', () => { fold = false; render(); });
+  goLabel();
+}
+let lastNext = null;
+function nextKeyNow() {
+  const now = nowMinutesJST(); if (now.ymd !== DATA['日付']) return 'x';
+  const up = DATA['レース'].filter(r => (minutes(r['発走']) ?? -1) >= now.min).sort((a, b) => minutes(a['発走']) - minutes(b['発走']));
+  return up.length ? up[0]['場'] + up[0]['R'] : 'done';
+}
+// 右下のボタン：今の表示の中で、まだ発走していない最初のレースまで飛ぶ（全部終わったら最後のレース）
+function goLabel() {      // 今の表示（発走順か、その場のタブ）の中の次のレース
+  const b = document.getElementById('gonow'); if (!b) return;
+  const now = nowMinutesJST();
+  if (now.ymd !== DATA['日付']) { b.textContent = 'はじめのレースへ'; return; }
+  const up = DATA['レース'].filter(r => (view === '発走順' || r['場'] === view) && (minutes(r['発走']) ?? -1) >= now.min)
+    .sort((a, c) => minutes(a['発走']) - minutes(c['発走']));
+  b.textContent = up.length ? `次 ${up[0]['場']}${up[0]['R']}R ${up[0]['発走']} ↓` : '最後のレースへ';
+}
+// 飛ぶ：アプリの見せ方によって、ページの中が動く時と、外の枠が動く時があるので、やり方を重ねる
+function jumpTo(el) {
+  const off = 70, se = document.scrollingElement || document.documentElement;
+  const y = Math.max(0, Math.round(el.getBoundingClientRect().top + se.scrollTop - off));
+  try { window.scrollTo({ top: y, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, y); }
+  setTimeout(() => {      // ページの中が動いていなければ（外の枠が動く見せ方）、要素の方から見せに行く
+    if (Math.abs(se.scrollTop - y) > 8) { try { el.scrollIntoView({ block: 'start' }); } catch (e) {} }
+  }, 600);
+}
+function goNext() {
+  const k = nextKeyNow(); if (k !== lastNext) lastNext = k;
+  const now = nowMinutesJST();
+  const left = now.ymd === DATA['日付'] && DATA['レース'].some(r => (view === '発走順' || r['場'] === view) && (minutes(r['発走']) ?? -1) >= now.min);
+  fold = left; render();      // まだのレースがあれば、終わったレースをたたんでから飛ぶ（飛べない見せ方でも、次のレースが上に来る）
+  const cards = [...document.querySelectorAll('#list .race')];
+  const target = (left ? cards[0] : null) || cards.find(c => !c.classList.contains('past')) || cards[cards.length - 1];
+  const at = left ? (document.getElementById('unfold') || target) : target;
+  if (at) jumpTo(at);
+}
+document.getElementById('gonow').addEventListener('click', goNext);
+document.getElementById('gonow2').addEventListener('click', goNext);
+render(); lastNext = nextKeyNow(); goLabel();
+setInterval(() => { const k = nextKeyNow(); if (k !== lastNext) { lastNext = k; render(); goLabel(); } }, 60000);      // 次のレースが変わったときだけ描き直す
+</script>
+
+</body></html>
