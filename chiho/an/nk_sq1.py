@@ -1,6 +1,6 @@
 """地方：SQ1 の下ごしらえ（検証計画 SQ1）。過去の走りを1つずつ読む NN（zen_nn4.py）を、2012〜2019年（14場。2016年までは枝 old の昔の分）で学んで2020年を予想し、作りを選ぶ。2021年からは使わない。
 材料は本番に入れる形（順を学ぶモデルの材料＋中央での成績 CJ1）、名前も覚える、乱数は0の1つ。走りの並びは seq_runs.py（地方の全部の場と中央の平地を、馬ごとに1本につないだ物）。
-  NA＝今の候補（zen_nn3.BEST）、走＝直近10走を読む、走大＝読む部分を2倍に、走20＝20走、走地＝地方の走りだけ、走8回＝学ぶ回数8回
+  NA＝今の候補（zen_nn3.BEST）、走＝直近10走を読む（名前も覚える）、走無大＝名前を覚えず・読む部分を2倍に、走無大20＝それを20走で、走大＝名前も覚え・読む部分を2倍に、走無大地＝名前を覚えず・地方の走りだけ（中央の2020年で、名前なし・大きい形・走りが多い方が良かったので、地方の数字を見る前に替えた）
 見込みを STORE/data/exp/nk_sq1_pred_組.csv.gz に置く（くらべるのは chiho/work/sq1_eval.py。木は nk_cj20 の CJ）。使い方：python chiho/an/nk_sq1.py STORE 組の番号（chiho-exp で並べて動かす）"""
 import os, sys, subprocess, tempfile, time
 import numpy as np, pandas as pd
@@ -8,7 +8,7 @@ try: import jax      # noqa: F401
 except ImportError: subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'jax'], check=True)
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'jra'))
 import zen, zen_feat as ZF, zen_nn3 as N3, zen_nn4 as N4, cj_feat as CJ, seq_runs as SR
-B = dict(N4.BEST); SETS = {1: {'NA': None, '走': B}, 2: {'走大': {**B, 'rh': (192, 128)}, '走20': {**B, 'K': 20}}, 3: {'走地': {**B, '地': 1}, '走8回': {**B, 'epochs': 8}}}
+B = dict(N4.BEST); BIG = dict(rh=(192, 128), ents=(), ewd=None); SETS = {1: {'NA': None, '走': B}, 2: {'走無大': {**B, **BIG}, '走無大20': {**B, **BIG, 'K': 20}}, 3: {'走大': {**B, 'rh': (192, 128)}, '走無大地': {**B, **BIG, '地': 1}}}
 store, k = sys.argv[1], int(sys.argv[2]); t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:5.0f}秒]', *a, flush=True); old = os.environ.get('CHIHO_OLD') or '/tmp/old'
 if not os.path.exists(f'{old}/race'): zen.fetch(store, old, 'old')
 H, F, codes, CATS = ZF.build_all(store, tempfile.mkdtemp(), log=log, last='20201231', old=old); F = F['順']; H = H[(H['年'] >= 2012) & (H['年'] <= 2020)].reset_index(drop=True); roots = [old, f'{store}/data_all']; log('年', sorted(H['年'].unique().tolist()), '頭', len(H), '名前の付かない行', N3.add_names(H, roots)); CJ.add(H, f'{store}/jra/data', [f'{store}/data_all'], log=log); F = F + CJ.NAMES
