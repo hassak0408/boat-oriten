@@ -9,8 +9,21 @@ import jk_nt1cmp as J, jk_q1, zen_refit as Z
 JR = '/home/claude/boat-oriten/chiho/jra'; num = J.E.num; K0 = J.K0; BB = J.E.BB; KI = {'NN': ['NN'], 'NA': ['NA'], '両': ['NN', 'NA'], '木': [], '走': ['NN', 'NA', 'SQ'], '走地': ['NN', 'NA', 'SQM']}; kata = next((k for k in KI if k in sys.argv), '両'); rd4 = lambda d: {k: round(float(v), 4) for k, v in d.items()}      # 走・走地＝過去の走りを読む NN も足す（検証計画 SQ1 の中央版）
 
 
+ASA = next((k for k in ('朝a', '朝x') if k in sys.argv), None)      # 朝の条件（馬場は良・天候は晴。検証計画 AM1、jk_am1.py の am1_pred）の見込みを使う。朝a＝良・晴に替える、朝x＝NN 3つは馬場・天候の材料なしで学んだ物
+
+
+def asa(k):
+    D = J.rd('am1_pred_20*.csv.gz'); u = k[1]; D = D.rename(columns={'h_a': 'h_new', 'mg_a': 'mg_new', 'p1_木a': 'p1_new', 'p3_木a': 'p3_new', 'p1_Wa': 'p1_W', 'p3_Wa': 'p3_W', **{f'{p}_{n}{u}': f'{p}_{n}' for p in ('p1', 'p3') for n in ('NN', 'NA', 'SQM')}}); return D
+
+
 def load():
+    if ASA: return prep(asa(ASA))
     D = J.rd('cr1_pred_20*.csv.gz').merge(J.rd('nt1_pred_20*.csv.gz')[K0 + ['馬番', '着', 'p1_W', 'p3_W', 'p1_NN', 'p3_NN', 'p1_NA', 'p3_NA']], on=K0 + ['馬番'], how='inner'); S = '/home/claude/chiho-keiba/jra'; D = D.merge(J.rd('sq1_pred_20*.csv.gz')[K0 + ['馬番', 'p1_SQ', 'p3_SQ', 'p1_SQM', 'p3_SQM']], on=K0 + ['馬番'], how='inner') if kata[:1] == '走' else D
+    return prep(D)
+
+
+def prep(D):
+    S = '/home/claude/chiho-keiba/jra'
     q = lambda nm, c: pd.concat([pd.read_csv(f, dtype=str, keep_default_na=False, usecols=c) for f in sorted(glob.glob(f'{S}/data/202[1-9]/*_{nm}.csv.gz'))], ignore_index=True).drop_duplicates([c for c in c if c in K0 + ['馬番']])
     W, R = q('horses', K0 + ['馬番', '枠']), q('races', K0 + ['芝ダ', 'コース', '日目']); Q = pd.read_csv(f'{S}/exp/hq1.csv.gz', dtype={k: str for k in K0}).drop(columns=['走数', '新馬'])
     for X in (D, W, R, Q):

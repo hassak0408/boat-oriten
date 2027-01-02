@@ -1,5 +1,5 @@
 # 全部の場で学ぶ形（検証計画 LD2）の、あとの直しの値を決める。見込みは nk_ld2_pred（Y年はY−1年まで、14場で学んだ物）。5場と外の場（名古屋・金沢・佐賀・高知・門別・南関東）で別々の値にする。
-# 使い方：python3 -I zen_refit.py [write] [木｜NN｜昔｜名前]  形（KATA）を選ぶ。write を付けると nar_fix.json の「全部の場で学ぶ」（使う・使う形 は変えない）・*_zen◯.json・非公開の置き場の kishu_zure_base_zen◯.csv.gz に書く
+# 使い方：python3 -I zen_refit.py [write] [木｜NN｜昔｜名前｜走り]  形（KATA）を選ぶ。write を付けると nar_fix.json の「全部の場で学ぶ」（使う・使う形 は変えない）・*_zen◯.json・非公開の置き場の kishu_zure_base_zen◯.csv.gz に書く
 import json, sys, numpy as np, pandas as pd
 from itertools import combinations
 from scipy.optimize import minimize
@@ -81,6 +81,8 @@ KATA={'木':('','',(),cc('V1'),cc('V1'),None,None),
       '昔':('昔・','_old',(('nk_nn1_pred','NN'),('nk_nn2_pred','NNo'),('nk_ld3_pred','V6b')),cc('V1','NNo'),cc('V6b','NN'),{'順':'ki','NN':'nn_old'},{'順':'ki_old','NN':'nn'}),
       # 名前＝CJ1＋NN3（1/2 夜の答え合わせで通った物）：順の木は中央の成績入り、NN は名前も覚える物だけ。3着内用の重みの木（T3。V1f・V6f）は通らなかったので使わない
       '名前':('名前・','_na',(('nk_cj1_pred',('p1_V1c','p3_V1c','p1_V6c','p3_V6c')),('nk_fin1_pred',('p1_NAof','p3_NAof')),('nk_fin2_pred',('p1_NAnf','p3_NAnf'))),['p1_V1c','p3_V1c']+HM+['p1_NAof','p3_NAof'],['p1_V6c','p3_V6c']+HM+['p1_NAnf','p3_NAnf'],{'順':'ki','NN':None,'名前':'na_old'},{'順':'ki_old','NN':None,'名前':'na'},('名前のNN',))}
+# 走り＝名前の形に、過去の走りを1つずつ読む NN（SQ1。5場・外の場とも今の分だけで学ぶ SQw。名前も覚える・読む部分2倍）を足す
+_n=KATA['名前']; KATA['走り']=('走り・','_sq',_n[2]+(('nk_sq6p3_pred',('p1_SQw','p3_SQw')),),_n[3]+['p1_SQw','p3_SQw'],_n[4]+['p1_SQw','p3_SQw'],{**_n[5],'走り':'sq'},{**_n[6],'走り':'sq'},('名前のNN','走りのNN'))
 if __name__=='__main__':
     wr='write' in sys.argv; A=E.A0; kata=next((k for k in KATA if k in sys.argv),'木'); pre,sfx,need,c5,cx,f5,fx=KATA[kata][:7]; ks=(KATA[kata]+(('NN','名前のNN'),))[7]; print('形',kata)
     for f,c in need: B_=E.rd(f); B_['馬番']=num(B_['馬番']); A=A.merge(B_[E.K+['馬番']+([f'p1_{c}',f'p3_{c}'] if isinstance(c,str) else list(c))],on=E.K+['馬番'],how='inner')
@@ -89,7 +91,7 @@ if __name__=='__main__':
     for nm,sel,t2,co_ in (('値',A['まとまり']=='5',True,c5),('値（外の場）',A['まとまり']!='5',False,cx)):
         s=E.Set(A[sel]); c=[s.D[x].to_numpy(float) for x in co_]; al=np.ones(len(s.D),bool); p0=s.n1(c[0]); q0=s.n3(c[1]); pc=np.empty(len(al)); qc=np.empty(len(al))
         for tr,te in (('A','B'),('B','A')): x,y,_=run(s,c,s.per==tr,None,t2,ks); k=s.per==te; pc[k]=x[k]; qc[k]=y[k]
-        s.cmp(f'{nm}：あとの直しを全部掛けた形（期間の外で決めた値） と 順を学ぶモデルだけ',(pc,qc),(p0,q0)); p,q,V=run(s,c,al,None,t2,ks); OUT[nm]=V; print('  全部の期間で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN','名前のNN') if k in V},V['3着内の帯の直し']['値']); x,y,_=run(s,c,al,V,t2,ks); print('  決めた値を当て直して同じになるか',round(float(np.abs(x-p).max()),6),round(float(np.abs(y-q).max()),6))
+        s.cmp(f'{nm}：あとの直しを全部掛けた形（期間の外で決めた値） と 順を学ぶモデルだけ',(pc,qc),(p0,q0)); p,q,V=run(s,c,al,None,t2,ks); OUT[nm]=V; print('  全部の期間で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN','名前のNN','走りのNN') if k in V},V['3着内の帯の直し']['値']); x,y,_=run(s,c,al,V,t2,ks); print('  決めた値を当て直して同じになるか',round(float(np.abs(x-p).max()),6),round(float(np.abs(y-q).max()),6))
         if nm=='値': S5,P5,Q5,QC,PC=s,p,q,qc,pc
     s=S5; print('\n==== 連対・馬連・ワイドの直し（5場。2021〜23年で作って2024〜26年を見る） ===='); fa=s.per=='A'; ren,pair,wide,co,PR,WD,wq=calibs(s,PC,QC,fa); k=PR[:,0]==0
     band(np.interp(harv2(s,PC),ren['見込み'],ren['直した見込み'])[~fa],(s.ch<=2)[~fa],[.05,.1,.2,.3,.4,.5,.6,.7,.8],'連対'); band(np.interp(PR[k,1],pair['見込み'],pair['直した見込み']),PR[k,2],[.05,.1,.15,.2,.3,.4],'馬連の組'); k=WD[:,0]==0; band(wq[k],WD[k,2],[.05,.1,.2,.3,.4,.5,.6],'ワイドの組'); print('   ワイドの係数（2021〜23年）',co)

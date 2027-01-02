@@ -91,6 +91,7 @@ def add2(H, R):
 
 
     H = H.sort_values(['日'] + KEY).reset_index(drop=True)
+    if '生産牧場名' in H: H['生産牧場名'] = H['生産牧場名'].where(H['生産牧場名'].isna(), H['生産牧場名'].astype(str).str.strip().str[:10])      # 朝の表は10文字で切れている。月の表は2026年4月の分から長い名前なので、10文字にそろえる（同じ牧場を1つに数える）
     for ent, pre in (('父馬名', '父'), ('母父馬名', '母父'), ('馬主氏名', '主'), ('生産牧場名', '牧')):
         prior(ent, pre=pre)
     prior('調教師', mask=H['走数'] == 0, pre='調初')

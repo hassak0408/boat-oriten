@@ -10,7 +10,7 @@ BEST = dict(N1.BEST, **NAME, two=(1., 1., 1.))      # 本番の形（検証計�
 
 def name_key(X, e):
     if f'名_{e}' in X: return X[f'名_{e}'].astype(object).fillna('').astype(str)
-    c = ENT[e]; s = X[c[0]].astype(str).str.strip(); return s if len(c) == 1 else s + '|' + X[c[1]].astype(str).str.strip()
+    c = ENT[e]; s = X[c[0]].astype(str).str.strip(); s = s.str[:10] if c[0] == '生産牧場名' else s; return s if len(c) == 1 else s + '|' + X[c[1]].astype(str).str.strip()
 
 
 def add_names(H, roots, ents=tuple(ENT)):
