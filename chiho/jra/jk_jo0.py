@@ -1,11 +1,11 @@
 """中央：昔の成績（2011〜2015年、非公開の置き場の枝 jra_old）を学ぶ行に足す下ごしらえ（検証計画 JO1）。2020年だけで、昔の分（2016年まで）の重みと NN の回数を選ぶ。2021年からは使わない。
 番号：0＝今の形（昔の分なし。2017〜2019年で学ぶ）、1＝昔の分は前の成績としてだけ使う（学ぶ行は2017年から）、2・3・4＝昔の分も 重み 0.25・0.5・1 で学ぶ。
-出す物（乱数3つ）：木（1・0.5・0.25）、W（3着内用の重みの木）、NN◯・NA◯（◯＝回数。名前なし・あり）。STORE/jra/exp/jo0_pred_番号.csv.gz。使い方：python chiho/jra/jk_jo0.py STORE 番号（jra-exp で動かす）"""
+出す物（乱数3つ）：木（1・0.5・0.25）、W（3着内用の重みの木）、NN◯・NA◯（◯＝回数。名前なし・あり）、SQM◯（過去の走りを読む NN。地方の走りも入れた並び。作りは jra_fix.json の「走りを読むNN」）。STORE/jra/exp/jo0_pred_番号.csv.gz。使い方：python chiho/jra/jk_jo0.py STORE 番号（jra-exp で動かす）"""
 import os, sys, time, json, glob, subprocess, numpy as np, pandas as pd
 try: import jax      # noqa: F401
 except ImportError: subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'jax'], check=True)
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.join(HERE, '..', 'an')); sys.path.insert(0, HERE)
-import jfeat, jsoft, jk_rel, jk_elo, jnn, zen, zen_nn as N1, zen_nn3 as N3
+import jfeat, jsoft, jk_rel, jk_elo, jnn, zen, zen_nn as N1, zen_nn3 as N3, zen_nn4 as N4, seq_runs as SR
 from jfeat import FEATS, CATF, KEY, EXTRA, PACE, MKT, TROUBLE, LAPF, UPF, PEDF
 OLDW = {0: None, 1: 0., 2: .25, 3: .5, 4: 1.}
 
@@ -37,4 +37,8 @@ if __name__ == '__main__':
     put('木', jsoft.predict(jsoft.fit(tr, FF, CATF, wt=(1., .5, .25), params=tree, rw=rw), te, FF)); put('W', jsoft.predict(jsoft.fit(tr, FF, CATF, wt=tuple(C['重み']), own=bool(C['止め方も']), params=tree, rw=rw), te, FF)); B = {**N1.BEST, 'two': N3.BEST['two']}; NM = dict(ents=tuple(N3.ENT), ewd=N3.BEST['ewd'])
     for ep in ((8,) if k < 2 else (8, 12)):
         for nm, c in (('NN', {}), ('NA', NM)): put(f'{nm}{ep}', N3.predict(N3.fit(tr, FF, seeds=(0, 1, 2), rw=rw, **{**B, **c, 'epochs': ep}), te))
+    q = F['走りを読むNN']; root = merged(store) if k else os.path.abspath(store); T, sq = SR.build([SR.nar([f'{store}/data_all'], last='20201231', log=log), SR.jra(f'{root}/jra/data', f'{root}/jra/ses', years=list(range(2011, 2021)), log=log)], K=q['K'], pop=False, log=log)
+    for X in (tr, te): X['行'] = SR.rows(T, '中央' + X['場'].astype(str), X['年月日'], X['R'], X['馬番'])
+    sq['B']['gi'][te['行'].values] = 0
+    for ep in ((q['回数'],) if k < 2 else (q['回数'], 12)): put(f'SQM{ep}', N4.predict(N4.fit(tr, FF, sq, seeds=(0, 1, 2), rw=rw, **{**B, 'K': q['K'], 'rh': tuple(q['rh']), **(NM if q['名前'] else {}), 'epochs': ep}), te, sq))
     log('できた', len(o))
