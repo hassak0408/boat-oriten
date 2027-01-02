@@ -78,7 +78,7 @@ jobs:
       - name: 学ぶ
         env:
           PART: ${{ matrix.part }}
-        run: python chiho/an/zen_train.py store /tmp/zen "$PART" $END
+        run: nice -n 10 python chiho/an/zen_train.py store /tmp/zen "$PART" $END      # nice：計算が機械を占めて、GitHub との通信が切れるのを防ぐ（2027-01-02 に1度止まった）
       - name: 仮置き
         working-directory: store
         env:

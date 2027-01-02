@@ -44,7 +44,7 @@ jobs:
         run: |
           if ! [[ "$SCRIPT" =~ ^jk_[a-z0-9_]+\.py$ ]]; then echo "名前が違う"; exit 1; fi
           if ! [[ "$ARGS" =~ ^[0-9\ ]*$ ]]; then echo "引数は数字と空白だけ"; exit 1; fi
-          python "chiho/jra/$SCRIPT" store $ARGS
+          nice -n 10 python "chiho/jra/$SCRIPT" store $ARGS
       - name: 保存
         working-directory: store
         run: |

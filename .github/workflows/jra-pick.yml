@@ -48,7 +48,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install requests pandas scikit-learn scipy lightgbm
+      - run: pip install requests pandas scikit-learn scipy lightgbm jax      # jax はニューラルネットの形（検証計画 JN1・SQ1）に使う。無ければ木だけの形で出る
       - name: 今日の出馬表
         env:
           DAY: ${{ inputs.day }}
@@ -62,7 +62,7 @@ jobs:
           PD: ${{ inputs.picks_dir }}
         run: |
           if [ -n "$PD" ]; then export PICKS_DIR="$PD"; fi
-          python chiho/jra/jpipe.py store "$DAY"
+          nice -n 10 python chiho/jra/jpipe.py store "$DAY"
       - name: 保存
         if: env.NONE != '1'
         working-directory: store
@@ -70,6 +70,7 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add jra/card data/picks ${{ inputs.picks_dir }} 2>/dev/null || true
+          git add jra/baba 2>/dev/null || true
           if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
           git commit -q -m "中央競馬の来そうな馬 $DAY"
           for i in 1 2 3 4 5; do

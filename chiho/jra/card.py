@@ -3,7 +3,7 @@
 2) レースごとの出馬表（pw01dde…）：馬主・生産者・調教師の所属・父・母・母の父
 オッズは読まない（予測に使わないため）。読み込みは10秒に1回まで。
 使い方：python chiho/jra/card.py STORE [日付YYYYMMDD]   → 開催が無い日は何も置かない"""
-import os, re, sys, html, time, unicodedata, datetime as dt, requests, pandas as pd
+import gzip, os, re, sys, html, time, unicodedata, datetime as dt, requests, pandas as pd
 
 BASE = 'https://www.jra.go.jp'
 UA = 'Mozilla/5.0 (personal research; 1 request / 10s)'
@@ -105,6 +105,17 @@ def parse_dde(page):
     return out
 
 
+def baba(store, n):
+    """開催日の朝の「馬場情報」（競馬場ごと）と「開催お知らせ」のページを、そのまま残す。今日の馬場・天候の書き方を確かめて、一覧に入れられるようにするため（検証計画 AM1）。読めなくても出馬表はそのまま"""
+    now = dt.datetime.now(JST).strftime('%Y%m%d_%H%M'); os.makedirs(f'{store}/jra/baba', exist_ok=True)
+    for nm, f in [(f'baba{k + 1}', lambda u=u: S.get(BASE + u, timeout=60)) for k, u in enumerate(['/keiba/baba/', '/keiba/baba/index2.html', '/keiba/baba/index3.html'][:n])] + [('osirase', lambda: S.post(BASE + '/JRADB/accessI.html', data={'cname': 'pw01ide01/4F'}, timeout=60))]:
+        w = last[0] + 10 - time.time()
+        if w > 0: time.sleep(w)
+        last[0] = time.time(); r = f(); print('馬場のページ', nm, r.status_code, len(r.content), flush=True)
+        if r.status_code == 200: gzip.open(f'{store}/jra/baba/{now}_{nm}.html.gz', 'wb').write(r.content)
+        if r.status_code == 403: return
+
+
 def main():
     store = sys.argv[1]
     ymd = sys.argv[2] if len(sys.argv) > 2 else dt.datetime.now(JST).strftime('%Y%m%d')
@@ -136,6 +147,9 @@ def main():
     os.makedirs(f'{store}/jra/card', exist_ok=True)
     D.to_csv(f'{store}/jra/card/{ymd}.csv.gz', index=False)
     print('置いた', f'jra/card/{ymd}.csv.gz', len(D), '行', D['場'].unique().tolist(), flush=True)
+    if ymd == dt.datetime.now(JST).strftime('%Y%m%d'):
+        try: baba(store, len(meets))
+        except Exception as e: print('馬場のページが読めない', type(e).__name__, flush=True)
 
 
 if __name__ == '__main__':

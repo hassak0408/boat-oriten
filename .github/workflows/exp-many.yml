@@ -73,7 +73,7 @@ jobs:
         run: |
           case "$SCRIPT" in nk_*) D=chiho/an; O=data/exp;; *) D=chiho/jra; O=jra/exp;; esac
           echo "OUT=$O" >> "$GITHUB_ENV"
-          python "$D/$SCRIPT" store $ARGS
+          nice -n 10 python "$D/$SCRIPT" store $ARGS
       - name: 保存
         working-directory: store
         run: |

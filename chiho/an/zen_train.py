@@ -2,12 +2,12 @@
 部分（PARTS）：ki＝木（1〜3着の順・3着内・着差）、ki_old＝順の木（昔の分 2006〜2016年も重み半分で学ぶ。外の場用）、nn＝ニューラルネット（外の場用）、nn_old＝ニューラルネット（昔の分も重み半分。5場用）、
   na・na_old＝名前も覚えるニューラルネット（検証計画 NN3。入れると決めた時だけ）、sq・sq_old＝過去の走りを1つずつ読むニューラルネット（検証計画 SQ1。同じく）
 使い方：python chiho/an/zen_train.py STORE OUT 部分 [学ぶ最後の日YYYYMMDD（確かめで過去の形を作る時だけ）]"""
-import os, sys, json, subprocess, tempfile, time, datetime as dt
+import gc, os, sys, json, resource, subprocess, tempfile, time, datetime as dt
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'jra'))
 import zen, zen_feat as ZF, zen_model as ZM, jsoft
 PARTS = {'ki': ('木', 0), 'ki_old': ('木', 1), 'nn': ('NN', 0), 'nn_old': ('NN', 1), 'na': ('名前', 0), 'na_old': ('名前', 1), 'sq': ('走り', 0), 'sq_old': ('走り', 1)}
-store, out, part = sys.argv[1:4]; end = sys.argv[4] if len(sys.argv) > 4 else ''; kind, old = PARTS[part]; out = f'{out}/{part}'; t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:5.0f}秒]', *a, flush=True); od = None
+store, out, part = sys.argv[1:4]; end = sys.argv[4] if len(sys.argv) > 4 else ''; kind, old = PARTS[part]; out = f'{out}/{part}'; t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:5.0f}秒 {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1e6:.1f}GB]', *a, flush=True); od = None      # GB＝ここまでに使ったメモリのいちばん大きい所
 if kind != '木': import jax      # noqa: F401  無ければ、材料を作る前に止める
 if old:      # 昔の分（枝 old。非公開の置き場）
     od = os.environ.get('CHIHO_OLD') or '/tmp/old'
@@ -35,6 +35,7 @@ elif kind == '走り':      # 走りの並びは、昔の分（枝 old）も中�
     if not od: od = os.environ.get('CHIHO_OLD') or '/tmp/old'; os.path.exists(f'{od}/race') or zen.fetch(store, od, 'old')
     T, sq = SR.build([SR.nar([od, f'{store}/data_all'], last=end or '99999999', log=log), SR.jra(f'{store}/jra/data', f'{store}/jra/ses', log=log)], K=N4.BEST['K'], log=log); H['行'] = SR.rows(T, H['競馬場'], H['競走年月日'], H['レース番号'], H['馬番']); del T
     if N4.BEST['ents']: log('名前の付かない行', N3.add_names(H, [od, f'{store}/data_all']))
+    nc = [c for e in N4.BEST['ents'] for c in H.columns if c.startswith('名_')]; H = H[[c for c in H.columns if c in set(FS + nc + ['年月日', '場', 'R', '馬番', '着', '勝', '行'] + ZF.KEY)]].copy(); gc.collect(); log('学び始める。材料の表', f'{H.memory_usage(deep=False).sum() / 1e9:.1f}GB')
     N4.save(N4.fit(H, FS, sq, seeds=(0, 1, 2), log=log, rw=rw, **N4.BEST), f'{out}/nn.npz')
 else:
     import zen_nn3 as N3
