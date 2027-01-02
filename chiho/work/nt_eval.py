@@ -1,5 +1,5 @@
 # NN3 と T3 の答え合わせ（検証計画 NN3・T3。結果を見る前に置いた）。今の形＝5場は木 V1＋昔の分も学ぶ NN（NNo）、外の場は木 V6b＋NN。本番の作り・値は期間の外で決める。5場は騎手のずれの直し（KZ5）まで掛けてくらべる
-# 段1（NN3）：NN を、(イ) 名前も覚える NN に替える、(ロ) 2つの平均、(ハ) 2つとも掛ける。3着内も NN3 の1着の見込みから作った物。段2（T3）：段1で通った形（無ければ今の形）の3着内の元を、3着内用の重みで学んだ木と NN3 の2つ目の出口に替える
+# 段1（NN3）：NN を、(イ) 名前も覚える NN に替える、(ロ) 2つの平均、(ハ) 2つとも掛ける。3着内も NN3 の1着の見込みから作った物。段2（T3）：段1で通った形（無ければ今の形）の3着内の元の木だけを、3着内用の重みで学んだ木に替える（NN3 の2つ目の出口も使う形は数字だけ）
 import sys, numpy as np, pandas as pd
 sys.path.insert(0,'/home/claude/boat-oriten/chiho/work'); import zen_refit as R, ld2_eval as E, nn1_eval as N1, t3_eval as T
 def load():
@@ -21,9 +21,9 @@ if __name__=='__main__':
             c=list(nn)
             if net: c=[q if x==f'p3_{b}' else x for x in c]
             if g=='ロ' and net: s.D['p3_av2']=(s.D[f'p3_{a}']+s.D[q])/2; c=['p1_av','p3_av2']
-            return fin(N1.cross(s,[f'p1_{v}',f'p3_{e}' if tree else f'p3_{v}']+hm+c,t2,'木・NN' if tree and net else ''))
-        full=t3(True,bool(g)); s.cmp(f'【決めごと T3】{nm}：3着内の元を3着内用の重みの物に替える（木{"と NN" if g else "だけ"}） と 段1の形',full,base); more('T3',full,base)
-        if g: s.cmp(f'{nm}：木だけ替える と 段1の形（数字だけ）',t3(True,False),base); s.cmp(f'{nm}：NN だけ替える と 段1の形（数字だけ）',t3(False,True),base)
+            return fin(N1.cross(s,[f'p1_{v}',f'p3_{e}' if tree else f'p3_{v}']+hm+c,t2,'木だけ3着内用' if tree and not net else ''))
+        full=t3(True,False); s.cmp(f'【決めごと T3】{nm}：3着内の元の木を3着内用の重みの物に替える と 段1の形',full,base); more('T3',full,base)
+        if g: s.cmp(f'{nm}：木と、NN3 の2つ目の出口の両方に替える と 段1の形（数字だけ）',t3(True,True),base); s.cmp(f'{nm}：NN3 の2つ目の出口だけに替える と 段1の形（数字だけ）',t3(False,True),base)
         s.cmp(f'{nm}：全部入れた形 と 今（数字だけ）',full,now)
         if t2: z=fin(N1.cross(s,pr('V1')+hm+pr('NN'),t2)); s.cmp(f'{nm}：全部入れた形 と 1/2 の朝の本番（NN1 入り。数字だけ）',full,z)
         else: z=fin(N1.cross(s,pr('V1')+hm+pr('NN'),t2)); s.cmp(f'{nm}：全部入れた形 と 1/2 の朝の本番（NN1 入り。数字だけ）',full,z)

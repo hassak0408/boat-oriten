@@ -5,6 +5,7 @@ import zen_nn as N1
 ENT = {'騎手': ['騎手名', '騎手所属'], '調教師': ['調教師', '調教師所属'], '父': ['父馬名'], '母父': ['母父馬名'], '馬主': ['馬主氏名'], '牧場': ['生産牧場名']}
 DIM = {'騎手': 16, '調教師': 16, '父': 16, '母父': 8, '馬主': 8, '牧場': 8}
 NAME = dict(ents=tuple(ENT), ewd=1.)      # 2020年だけで選んだ、名前の覚え方（検証計画 NN3 の下ごしらえの2回目）。名前の数を強めに0へ引き戻して、覚えすぎを防ぐ
+BEST = dict(N1.BEST, **NAME, two=(1., 1., 1.))      # 本番の形（検証計画 NN3・T3。2020年だけで選んだ）：1〜3着を同じ重みで学ぶ2つ目の出口を足して鍛え、見込みは1つ目の出口（1着と、そこからの3着内）を使う
 
 
 def name_key(X, e):
@@ -103,10 +104,10 @@ def score(md, X, A, M, I, T):
 
 
 def predict(ms, X, both=False):
-    """1着の見込み（乱数ごとの平均）と、3着内の見込み（出口が1つなら1着の見込みから、2つなら2つ目の出口から）。both なら、1着の見込みから作った3着内も足して返す。X の行の順"""
+    """1着の見込み（乱数ごとの平均）と、そこから作った3着内の見込み。both なら、2つ目の出口から作った3着内も足して返す（出口が1つなら同じ物）。X の行の順"""
     import jsoft
     idx, g = jsoft._sorted(X); st, sz = jsoft.groups(g); Z = X.loc[idx]; A, M = N1.prep(Z, ms[0]['P']); I = ids(Z, ms[0]['V']); T, _ = N1.races(Z)
-    S = [score(md, Z, A, M, I, T) for md in ms]; q = lambda j: (lambda p: p / np.repeat(np.add.reduceat(p, st), sz))(np.mean([jsoft.softmax_masked(s[:, j], np.ones(len(Z)), st, sz)[0] for s in S], axis=0)); p = q(0); out = [p, jsoft.harville3(q(S[0].shape[1] - 1), st, sz)] + ([jsoft.harville3(p, st, sz)] if both else [])
+    S = [score(md, Z, A, M, I, T) for md in ms]; q = lambda j: (lambda p: p / np.repeat(np.add.reduceat(p, st), sz))(np.mean([jsoft.softmax_masked(s[:, j], np.ones(len(Z)), st, sz)[0] for s in S], axis=0)); p = q(0); out = [p, jsoft.harville3(p, st, sz)] + ([jsoft.harville3(q(S[0].shape[1] - 1), st, sz)] if both else [])
     return tuple(pd.Series(v, index=idx).reindex(X.index).values for v in out)
 
 

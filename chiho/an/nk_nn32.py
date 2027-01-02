@@ -20,5 +20,5 @@ tr, te = H[H['年'] < 2020].reset_index(drop=True), H[H['年'] == 2020].copy(); 
 te['馬場c'] = float(codes['馬場c']['良']); te['天候c'] = float(codes['天候c']['晴']); te['同馬場走'] = te['良走'].astype('float32'); te['同馬場着率'] = te['良着率'].astype('float32')
 FE = [c for c in F if tr[c].nunique(dropna=True) >= 2]; w = te['勝'].values == 1; ll = lambda p: round(float(-np.log(np.clip(p[w], 1e-9, 1)).mean()), 4); os.makedirs(f'{store}/data/exp', exist_ok=True); NF = json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8')); log('学ぶ頭', len(tr), '予想する頭', len(te), '材料', len(FE), '名前の形', {a: b for a, b in X_.items() if B.get(a) != b})
 for nm, c in SETS[k].items():
-    o[f'p1_{nm}'], o[f'p3_{nm}'] = jsoft.predict(jsoft.fit(tr, FE, ZF.CAT, wt=c, params=NF['木'], own=k == 5), te, FE) if k in (1, 5) else N3.predict(N3.fit(tr, FE, seeds=(0,), **c), te)
+    o[f'p1_{nm}'], o[f'p3_{nm}'] = jsoft.predict(jsoft.fit(tr, FE, ZF.CAT, wt=c, params=NF['木'], own=k == 5), te, FE) if k in (1, 5) else N3.predict(N3.fit(tr, FE, seeds=(0,), **c), te, True)[::2]
     log(nm, '1着の当て分け', ll(o[f'p1_{nm}'].values)); o.to_csv(f'{store}/data/exp/nk_nn32_pred_{k}.csv.gz', index=False, float_format='%.6g')
