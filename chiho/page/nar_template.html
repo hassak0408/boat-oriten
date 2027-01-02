@@ -64,6 +64,9 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .rh .warn { font-size: .76rem; color: var(--flag); font-weight: 700 }
 .rh .nextlabel { font-size: .74rem; font-weight: 700; color: var(--turf); letter-spacing: .04em }
 /* レースの形の札（検証計画 NK1。12/10 のはっさくさん「抜けて上なら指数をハッキリ・拮抗ならハッキリ拮抗」） */
+.weak { padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--flag-soft); font-size: .84rem; line-height: 1.55 }
+.weak b { color: var(--flag) }
+.weak .bet { font-family: var(--f-num); font-weight: 700; color: var(--ink) }
 .shape { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 7px 12px; border-bottom: 1px solid var(--line); font-size: .9rem }
 .shape .lb { font-weight: 800; font-size: .85rem; padding: 1px 9px; border-radius: 6px; letter-spacing: .04em; white-space: nowrap }
 .shape.s1 .lb { background: var(--turf); color: var(--card) }
@@ -179,6 +182,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
     <details class="how">
       <summary>見方</summary>
       <ul>
+        <li><b>「AIが弱い馬・AIが弱いレース」（1/3から）</b>：中央から地方に来て初戦の馬と、初出走の馬がいるレースに出ます。AIは、中央で何着だったかなどの前の走りを知らないからです。2021〜26年の5場で、上位3頭に1・2着が入った割合は、そういう馬がいないレースでAI 44%・人気順 46%、中央から初戦が2頭以上いるレースで 40%・48%、初出走が3頭以上のレースで 42%・65%でした。初出走の馬は、AIが人気より高く見ていても、来た割合は人気どおりです（オッズの歪みとは見ない）。中央の成績をAIにつなぐ作業を進めています。</li>
         <li id="midhow" hidden><b>昼の見直し（11/23から）</b>：レースの1時間ほど前に出る馬体重と、その日の前のレースの結果から出す「内の有利さ」を入れて、まだ走っていないレースの数字を直しています（直したレースには「昼に見直し」と出ます）。2021〜26年の確かめで、2つの期間とも1着の当たり方が良くなりました。前走から4〜9kg増えた馬は1着の見込みを0.92倍、4〜9kg減った馬は1.11倍、その日の前のレースで内の馬がよく来ていれば内の馬を上げています。数字の下の小さい字は朝の数字からの変わりです。</li>
         <li><b>12/11から材料を足しました。</b>ローテーション（休み明けから何戦目か、前走の前の間隔）と、馬場ごとの成績（重・不良と、良・稍重での着順）です。2021〜26年の確かめで、見込みの数字が少し確かになりました（AIの1番手が入れ替わることはまれで、2番手から下の数字が少しずつ正確になる形です）。当日の馬場は朝には分からないので、良の側の成績で見ています。</li>
         <li><b>12/13から、1着・連対・3着内の数字の順番をそろえました。</b>強い馬で、まれに3着内の見込みが連対（2着まで）より低く出ていました（11/17〜12/11で29頭。例：12/10 園田1Rの1番は1着43%・連対63%・3着内39%）。そういう馬は3着内を連対まで上げ、上げた分は同じレースのほかの馬から少しずつ引いています。この29頭は、実際には23頭が2着までに来ていました。</li>
@@ -285,6 +289,15 @@ function shapeLine(sp, place) {
   return `<div class="shape s0"><span class="lb">拮抗</span><span class="note">抜けた馬なし（1位と2位の差${sp.gap}）</span>` +
     (FIVE.has(place) ? '<span>軸にするなら窓口の1番人気</span>' : '') + '</div>';      // 検証計画 WN4（12/24）：指数の1位より1番人気を軸にする方が、ワイド2点の当たりが増える（戻りは同じ）。5場だけで確かめた
 }
+// AIが弱い馬（1/3から。検証計画 CJ1）：中央から地方に来て初戦の馬と、初出走の馬。前の走りをAIが知らないので、AIの見込みが人気に負けやすい
+function weakLine(r) {
+  const c = r['馬'].filter(h => h['印'] === '中央から初戦' || h['印'] === '転入初戦'), d = r['馬'].filter(h => h['印'] === '初出走');      // 「転入初戦」＝芝を走らずに外から来た馬。1/2 に確かめたら、中央の成績がつながる馬だった
+  const no = a => a.map(h => h['馬番']).sort((x, y) => x - y).map(x => `<span class="bet">${x}番</span>`).join('・');
+  if (d.length >= 3) return `<div class="weak"><b>AIが弱いレース</b>：初出走が${d.length}頭。AIの順より、窓口の人気を重く見る${c.length ? `（${no(c)}は中央から初戦）` : ''}</div>`;
+  if (c.length >= 2) return `<div class="weak"><b>AIが弱いレース</b>：${no(c)}が中央から初戦${d.length ? `、${no(d)}が初出走` : ''}。AIの順より、窓口の人気を重く見る</div>`;
+  if (c.length || d.length) return `<div class="weak"><b>AIが弱い馬</b>：${[c.length ? no(c) + '（中央から初戦）' : '', d.length ? no(d) + '（初出走）' : ''].filter(Boolean).join('、')}。前の走りを知らないので、AIの数字は割り引く</div>`;
+  return '';
+}
 const tabs = document.getElementById('tabs');
 views.forEach(v => {
   const b = document.createElement('button'); b.type = 'button'; b.id = 'tab-' + v; b.textContent = v;
@@ -360,7 +373,7 @@ function raceCard(r, state) {
     (r['馬場'] ? `<span class="t">馬場 ${esc(r['馬場'])}</span>` : '') + `<span class="pace">前に行く馬 ${front}頭</span>` +
     (isNew ? '<span class="warn">新馬：人気を重く</span>' : '') + (mid ? '<span class="mid">昼に見直し</span>' : '') +
     (r['取消'] ? `<span class="warn">取消 ${esc(r['取消'])}番を外した</span>` : '') +
-    (state === 'next' ? '<span class="nextlabel">次のレース</span>' : '') + `</div>` + shapeLine(sp, r['場']) + fuLine +
+    (state === 'next' ? '<span class="nextlabel">次のレース</span>' : '') + `</div>` + weakLine(r) + shapeLine(sp, r['場']) + fuLine +
     `<div class="hr hd"><span class="rk">順</span><span class="um">馬番</span><div class="hn">馬名</div>` +
     `<div class="st"><span>指数</span><span>平均タイム</span><span class="p1">1着</span><span class="p1">連対</span><span class="p1">3着内</span></div></div>${rows}` +
     (pairs ? `<div class="pairs"><span>馬連</span>${pairs}${any3}</div>` : '') +
