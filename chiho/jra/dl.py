@@ -63,7 +63,7 @@ def main():
         out = f'{store}/jra/data/{y}'; os.makedirs(out, exist_ok=True)
         ip = f'{out}/index.json'; idx = json.load(open(ip, encoding='utf-8')) if os.path.exists(ip) else {}
         r = get(f'{BASE}/datafile/seiseki/report/{y}.html')
-        if r is None or r.status_code != 200: print(y, '一覧を読めない', flush=True); left += 1; continue
+        if r is None or r.status_code != 200: print(y, '一覧を読めない', getattr(r, 'status_code', None), flush=True); continue      # 年の初めは、その年の最初の成績が出るまで一覧のページが無い（404）。残りに数えると、次の回を動かし続けてしまう（2027-01-02 に見つけた）。次の朝の回で読む
         r.encoding = r.apparent_encoding or 'utf-8'
         names = sorted(set(re.findall(r'(%s-\d+[a-z]+\d+)\.pdf' % y, r.text)))
         redo = os.environ.get('REDO', '')      # 1：合わないレースがあった日を読み直す。all：いちばん新しい欄（今は「ラップ」）の無い日（前の読み取りの日）を読み直す
