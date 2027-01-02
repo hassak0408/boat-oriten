@@ -17,7 +17,7 @@ def mix(X,cols):
 if __name__=='__main__':
     D=N1.D; F={'木だけ（1/1 まで）':('木',R.KATA['木']),'木＋NN（1/2 の本番）':('NN',R.KATA['NN']),'CJ1（中央の成績入り）':('CJ',None)}; ok=lambda f:len(glob.glob(f'{S}/data/exp/{f}_202[1-6].csv.gz'))==6
     for f,c in (('nk_ld3_pred',['p1_V6b','p3_V6b']),('nk_nn2_pred',['p1_NNo','p3_NNo']),('nk_cj1_pred',['p1_V1c','p3_V1c','p1_V6c','p3_V6c']))+((('nk_fin1_pred',['p3_V1f','p1_NAof','p3_NAof']),('nk_fin2_pred',['p3_V6f','p1_NAnf','p3_NAnf'])) if ok('nk_fin1_pred') and ok('nk_fin2_pred') else ())+((('nk_sq6p2_pred',['p1_SQn','p3_SQn']),) if ok('nk_sq6p2_pred') else ()): B=E.rd(f); B['馬番']=num(B['馬番']); D=D.merge(B[K+['馬番']+c],on=K+['馬番'],how='inner')
-    if 'p1_NAof' in D: F['名前（CJ1＋名前＋3着内用）']=('名前',R.KATA['名前'])
+    if 'p1_NAof' in D: F['名前（CJ1＋名前の NN）']=('名前',R.KATA['名前'])
     if 'p1_SQn' in D and '走り' in R.KATA: F['走り（過去の走りも読む）']=('走り',R.KATA['走り'])
     OD=odds(); PY=pays(); rng=np.random.default_rng(77)
     for nm,sel,t2,i in (('5場',D['まとまり']=='5',True,3),('外の場（南関東も）',D['まとまり']!='5',False,4)):
