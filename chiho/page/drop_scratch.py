@@ -15,9 +15,8 @@ import numpy as np, pandas as pd
 HERE = os.path.dirname(os.path.abspath(__file__)); AN = os.path.join(HERE, '..', 'an'); sys.path.insert(0, os.path.join(HERE, '..', 'jra'))
 import jk_wide
 tmp, store, day = sys.argv[1:4]
-RC = json.load(open(f'{AN}/rentai_calib.json', encoding='utf-8')); PC = json.load(open(f'{AN}/pair_calib.json', encoding='utf-8'))
-WC = json.load(open(f'{AN}/wide_calib.json', encoding='utf-8')) if os.path.exists(f'{AN}/wide_calib.json') else None
-fo = f'{tmp}/data/picks/{day}.json'; O = json.load(open(fo, encoding='utf-8'))
+fo = f'{tmp}/data/picks/{day}.json'; O = json.load(open(fo, encoding='utf-8')); cal = lambda k: next(f for f in (f"{AN}/{k}{O.get('表') or ''}.json", f'{AN}/{k}.json') if os.path.exists(f))      # 直しの表は、一覧を作った時と同じ物（pipe.py の「表」）
+RC = json.load(open(cal('rentai_calib'), encoding='utf-8')); PC = json.load(open(cal('pair_calib'), encoding='utf-8')); WC = json.load(open(cal('wide_calib'), encoding='utf-8'))
 dd = f'{store}/data/daily/{day}'
 scr = {}                                   # (場, R) → {馬番: どこで分かったか}
 def add(p, r, u, why): scr.setdefault((p, int(r)), {}).setdefault(int(u), why)
@@ -71,5 +70,7 @@ for r in O['レース']:
     if WC: r['ワイド'] = [dict(組=a, 見込み=round(bb * 100)) for a, bb in jk_wide.top_wide(nums.astype(int), a1, WC)]
     r['取消'] = '・'.join(str(h['馬番']) for h in sorted(out, key=lambda h: h['馬番']))
     log.append(f"{r['場']}{r['R']}R 取消 " + '・'.join(f"{h['馬番']}{h['馬名']}（{s[h['馬番']]}）" for h in out) + f" → 1番手 {r['馬'][0]['馬番']}{r['馬'][0]['馬名']}")
+try: import jra_form; print('中央での走りを足した馬', jra_form.add(O, store, day))      # 中央から初戦の馬だけ（1/3 の一覧から）
+except Exception as e: print('中央での走りは足せなかった', repr(e)[:300])
 json.dump(O, open(fo, 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print('取消を外したレース', len(log)); print('\n'.join(log))

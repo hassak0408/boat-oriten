@@ -322,7 +322,7 @@ if _abf.get('値'):
         log('能検の直し', _msg, '1着の見込みの動き 最大', round(float((TE['p1'] - _old).abs().max()) * 100, 1), 'ポイント')
     except Exception as _e:
         log('能検の直し', 'できなかった', repr(_e)[:200])
-TAG = {'中央': '中央から初戦', 'ほかの地方': 'ほかの地方から初戦', '外（芝なし）': '転入初戦', 'デビュー': '初出走'}
+TAG = {'中央': '中央から初戦', 'ほかの地方': 'ほかの地方から初戦', '外（芝なし）': '中央から初戦', 'デビュー': '初出走'}      # 外（芝なし）＝芝を走らずに外から来た馬。1/2 に中央の成績とつないだら、全部が中央を走っていた（検証計画 CJ1。それまでは「転入初戦」と出していた）
 TE['印'] = [TAG.get(k, '') if (isinstance(k, str) and s == 1) else '' for k, s in zip(TE['来かた'], TE['戦目'])]
 TE['p1'] = TE['p1'] / TE.groupby(KEY)['p1'].transform('sum')
 TE['型'] = ''
@@ -399,7 +399,7 @@ def top_pairs(g, m=3):
 
 RT = TR.drop_duplicates(KEY).set_index(KEY)
 wd = '月火水木金土日'[dt.datetime.strptime(today, '%Y%m%d').weekday()]
-out = {'日付': today, '作った時刻': dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M'), '材料': 'B3（全部の場の前の成績あり）' if USE3 else 'B2', **({'学び': f'全部の場（{_zm0}）'} if _zen is not None else {'学び': 'その場のまとまりだけ'}), 'レース': []}
+out = {'日付': today, '作った時刻': dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M'), '材料': 'B3（全部の場の前の成績あり）' if USE3 else 'B2', **({'学び': f'全部の場（{_zm0}）', '表': NFIX.get('表') or ('_zen_nn' if NFIX.get('NN') else '_zen')} if _zen is not None else {'学び': 'その場のまとまりだけ'}), 'レース': []}
 lines = [f'地方競馬 来そうな馬（{int(today[4:6])}月{int(today[6:])}日・{wd}）',
          '数字は3着内に来る見込み（かっこは2着内＝連対と1着の見込み）。人気・オッズは見ていない。朝の出馬表で計算（馬体重は入れていない）。',
          '頭向き＝3着内に来れば半分以上は1着の見込み、ヒモ向き＝来ても2・3着が多い見込み。',

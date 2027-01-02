@@ -163,6 +163,8 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
 .tag.wt { font-family: var(--f-num) }
 .tag.wt.plus { border-color: var(--flag); color: var(--flag) }
 .tag.wt.minus { border-color: var(--turf); color: var(--turf) }
+.hr .jf { flex-basis: 100%; font-size: .74rem; line-height: 1.5; color: var(--muted) }
+.hr .jf b { color: var(--ink); font-weight: 700 }
 .hr .chg { font-size: .66rem; color: var(--muted); font-family: var(--f-num) }
 @media (prefers-reduced-motion: no-preference) { nav.tabs button { transition: background .15s, color .15s } }
 </style>
@@ -182,7 +184,7 @@ nav.tabs button:focus-visible, .race summary:focus-visible { outline: 2px solid 
     <details class="how">
       <summary>見方</summary>
       <ul>
-        <li><b>「AIが弱い馬・AIが弱いレース」（1/3から）</b>：中央から地方に来て初戦の馬と、初出走の馬がいるレースに出ます。AIは、中央で何着だったかなどの前の走りを知らないからです。2021〜26年の5場で、上位3頭に1・2着が入った割合は、そういう馬がいないレースでAI 44%・人気順 46%、中央から初戦が2頭以上いるレースで 40%・48%、初出走が3頭以上のレースで 42%・65%でした。初出走の馬は、AIが人気より高く見ていても、来た割合は人気どおりです（オッズの歪みとは見ない）。中央の成績をAIにつなぐ作業を進めています。</li>
+        <li><b>「AIが弱い馬・AIが弱いレース」（1/3から）</b>：中央から地方に来て初戦の馬と、初出走の馬がいるレースに出ます。AIは、中央で何着だったかなどの前の走りを知らないからです。2021〜26年の5場で、上位3頭に1・2着が入った割合は、そういう馬がいないレースでAI 44%・人気順 46%、中央から初戦が2頭以上いるレースで 40%・48%、初出走が3頭以上のレースで 42%・65%でした。初出走の馬は、AIが人気より高く見ていても、来た割合は人気どおりです（オッズの歪みとは見ない）。中央から初戦の馬には、中央での直近3走（日付・芝かダートと距離・クラス・着順・頭数・人気）を馬名の下に出しています。</li>
         <li id="midhow" hidden><b>昼の見直し（11/23から）</b>：レースの1時間ほど前に出る馬体重と、その日の前のレースの結果から出す「内の有利さ」を入れて、まだ走っていないレースの数字を直しています（直したレースには「昼に見直し」と出ます）。2021〜26年の確かめで、2つの期間とも1着の当たり方が良くなりました。前走から4〜9kg増えた馬は1着の見込みを0.92倍、4〜9kg減った馬は1.11倍、その日の前のレースで内の馬がよく来ていれば内の馬を上げています。数字の下の小さい字は朝の数字からの変わりです。</li>
         <li><b>12/11から材料を足しました。</b>ローテーション（休み明けから何戦目か、前走の前の間隔）と、馬場ごとの成績（重・不良と、良・稍重での着順）です。2021〜26年の確かめで、見込みの数字が少し確かになりました（AIの1番手が入れ替わることはまれで、2番手から下の数字が少しずつ正確になる形です）。当日の馬場は朝には分からないので、良の側の成績で見ています。</li>
         <li><b>12/13から、1着・連対・3着内の数字の順番をそろえました。</b>強い馬で、まれに3着内の見込みが連対（2着まで）より低く出ていました（11/17〜12/11で29頭。例：12/10 園田1Rの1番は1着43%・連対63%・3着内39%）。そういう馬は3着内を連対まで上げ、上げた分は同じレースのほかの馬から少しずつ引いています。この29頭は、実際には23頭が2着までに来ていました。</li>
@@ -359,7 +361,7 @@ function raceCard(r, state) {
     const [a1, a3] = mode === 'share' ? [m1[k], m3[k]] : [h['朝の一着'], h['朝の三着内']];
     const chg = (mid && a1 != null && (a1 !== v1 || a3 !== v3)) ? `<span class="chg">朝は 1着${a1}%・3着内${a3}%</span>` : '';
     return `<div class="hr ${cls}"><span class="rk">${h['順位']}</span><span class="um">${h['馬番']}</span>` +
-      `<div class="hn"><span class="n">${esc(h['馬名'])}</span>${tags.join('')}${chg}</div>` +
+      `<div class="hn"><span class="n">${esc(h['馬名'])}</span>${tags.join('')}${chg}${h['中央の走り'] ? `<div class="jf"><b>中央</b> ${esc(h['中央の走り']['通算'])}<br>${h['中央の走り']['直近'].map(esc).join('<br>')}</div>` : ''}</div>` +
       `<div class="st"><div class="bar${leadNo.has(h['馬番']) ? ' lead' : ''}"><i><b style="width:${ix}%"></b></i><span>${ix}</span></div>` +
       `<span class="tv">${tv}</span><span class="p1">${pct(v1)}</span><span class="p1">${pct(v2)}</span><span class="p1">${pct(v3)}</span></div></div>`;
   }).join('');
