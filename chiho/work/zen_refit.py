@@ -78,7 +78,9 @@ HM=['h_V1','mg_V1']; cc=lambda k,*n:[f'p1_{k}',f'p3_{k}']+HM+[f'p{i}_{x}' for x 
 # 形：（値の名前の頭, 置く物の名前の尾, 要る見込み, 5場の列, 外の場の列, 朝に使う部分（5場・外の場）[, NN の値の名前]）。木＝LD2、NN＝NN1、昔＝LD3b・NN2（5場は NN が昔の分も学ぶ、外の場は順の木が昔の分も学ぶ）
 KATA={'木':('','',(),cc('V1'),cc('V1'),None,None),
       'NN':('NN・','_nn',(('nk_nn1_pred','NN'),),cc('V1','NN'),cc('V1','NN'),{'順':'ki','NN':'nn'},{'順':'ki','NN':'nn'}),
-      '昔':('昔・','_old',(('nk_nn1_pred','NN'),('nk_nn2_pred','NNo'),('nk_ld3_pred','V6b')),cc('V1','NNo'),cc('V6b','NN'),{'順':'ki','NN':'nn_old'},{'順':'ki_old','NN':'nn'})}
+      '昔':('昔・','_old',(('nk_nn1_pred','NN'),('nk_nn2_pred','NNo'),('nk_ld3_pred','V6b')),cc('V1','NNo'),cc('V6b','NN'),{'順':'ki','NN':'nn_old'},{'順':'ki_old','NN':'nn'}),
+      # 名前＝全部入れた形（CJ1・T3・NN3）：順の木は中央の成績入り、3着内の元の木は3着内用の着の重み、NN は名前も覚える物だけ
+      '名前':('名前・','_na',(('nk_cj1_pred',('p1_V1c','p1_V6c')),('nk_fin1_pred',('p3_V1f','p1_NAof','p3_NAof')),('nk_fin2_pred',('p3_V6f','p1_NAnf','p3_NAnf'))),['p1_V1c','p3_V1f']+HM+['p1_NAof','p3_NAof'],['p1_V6c','p3_V6f']+HM+['p1_NAnf','p3_NAnf'],{'順':'ki','順3':'ki','NN':None,'名前':'na_old'},{'順':'ki_old','順3':'ki_old','NN':None,'名前':'na'},('名前のNN',))}
 if __name__=='__main__':
     wr='write' in sys.argv; A=E.A0; kata=next((k for k in KATA if k in sys.argv),'木'); pre,sfx,need,c5,cx,f5,fx=KATA[kata][:7]; ks=(KATA[kata]+(('NN','名前のNN'),))[7]; print('形',kata)
     for f,c in need: B_=E.rd(f); B_['馬番']=num(B_['馬番']); A=A.merge(B_[E.K+['馬番']+([f'p1_{c}',f'p3_{c}'] if isinstance(c,str) else list(c))],on=E.K+['馬番'],how='inner')
