@@ -107,7 +107,7 @@ if SOFT:      # 1着と3着内：レースの中で1〜3着の順を学ぶ（M4b
 NP = None
 if SOFT and NNON:      # ニューラルネットと3着内用の重みの木（JN1）。できたら、あとの直しの値も、この形で決めた物に替える
     try:
-        NP = jnn.fit_predict(TRN, TE, F2, CATF, FIX1.get('木'), NN, log); assert all(np.isfinite(v).all() for x in NP.values() for v in x)
+        NP = jnn.fit_predict(TRN, TE, F2, CATF, FIX1.get('木'), NN, log, store=store, card=C); assert all(np.isfinite(v).all() for x in NP.values() for v in x)
         TE['p3順'] = NP['W'][1]; FIX = {**FIX, **NN['値']}; FIX1 = {**FIX1, **FIX['1着の付け直し']}; FIX3 = {**FIX3, **FIX['3着内の付け直し']}; MG = FIX['着差のモデル']; log('ニューラルネット', list(NP))
     except Exception as e: NP = None; log('ニューラルネットが作れなかったので、木だけの形で出す', repr(e)[:300])
 SFX = NN['表'] if NP else ''

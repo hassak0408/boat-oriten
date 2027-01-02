@@ -6,11 +6,11 @@ import glob, json, sys, numpy as np, pandas as pd
 from scipy.optimize import minimize_scalar
 sys.path.insert(0, '/home/claude/boat-oriten/chiho/work'); sys.path.insert(0, '/home/claude/boat-oriten/chiho/jra')
 import jk_nt1cmp as J, jk_q1, zen_refit as Z
-JR = '/home/claude/boat-oriten/chiho/jra'; num = J.E.num; K0 = J.K0; BB = J.E.BB; KI = {'NN': ['NN'], 'NA': ['NA'], '両': ['NN', 'NA'], '木': []}; kata = next((k for k in KI if k in sys.argv), '両'); rd4 = lambda d: {k: round(float(v), 4) for k, v in d.items()}
+JR = '/home/claude/boat-oriten/chiho/jra'; num = J.E.num; K0 = J.K0; BB = J.E.BB; KI = {'NN': ['NN'], 'NA': ['NA'], '両': ['NN', 'NA'], '木': [], '走': ['NN', 'NA', 'SQ'], '走地': ['NN', 'NA', 'SQM']}; kata = next((k for k in KI if k in sys.argv), '両')      # 走・走地＝過去の走りを読む NN も足す（検証計画 SQ1 の中央版）; rd4 = lambda d: {k: round(float(v), 4) for k, v in d.items()}
 
 
 def load():
-    D = J.rd('cr1_pred_20*.csv.gz').merge(J.rd('nt1_pred_20*.csv.gz')[K0 + ['馬番', '着', 'p1_W', 'p3_W', 'p1_NN', 'p3_NN', 'p1_NA', 'p3_NA']], on=K0 + ['馬番'], how='inner'); S = '/home/claude/chiho-keiba/jra'
+    D = J.rd('cr1_pred_20*.csv.gz').merge(J.rd('nt1_pred_20*.csv.gz')[K0 + ['馬番', '着', 'p1_W', 'p3_W', 'p1_NN', 'p3_NN', 'p1_NA', 'p3_NA']], on=K0 + ['馬番'], how='inner'); S = '/home/claude/chiho-keiba/jra'; D = D.merge(J.rd('sq1_pred_20*.csv.gz')[K0 + ['馬番', 'p1_SQ', 'p3_SQ', 'p1_SQM', 'p3_SQM']], on=K0 + ['馬番'], how='inner') if kata[:1] == '走' else D
     q = lambda nm, c: pd.concat([pd.read_csv(f, dtype=str, keep_default_na=False, usecols=c) for f in sorted(glob.glob(f'{S}/data/202[1-9]/*_{nm}.csv.gz'))], ignore_index=True).drop_duplicates([c for c in c if c in K0 + ['馬番']])
     W, R = q('horses', K0 + ['馬番', '枠']), q('races', K0 + ['芝ダ', 'コース', '日目']); Q = pd.read_csv(f'{S}/exp/hq1.csv.gz', dtype={k: str for k in K0}).drop(columns=['走数', '新馬'])
     for X in (D, W, R, Q):
@@ -45,12 +45,12 @@ def whole(s, *a):
 
 if __name__ == '__main__':
     s = load(); al = np.ones(len(s.D), bool); F = json.load(open(f'{JR}/jra_fix.json', encoding='utf-8')); F['1着の付け直し'] = {**F['1着の付け直し'], 'NN': {}}; F['3着内の付け直し'] = {**F['3着内の付け直し'], 'NN': {}}; now = run(s, [], 'p3_new', al, F)[:2]; nc = whole(s, [], 'p3_new'); new = whole(s, KI[kata], 'p3_W')
-    s.cmp(f'中央：{kata} を足した形（期間の外で決めた値） と 今の形（同じやり方で決め直し）', new, nc); s.cmp(f'中央：{kata} を足した形（期間の外で決めた値） と 今の本番の値（全部の年で決めた物）', new, now); p, q, V = run(s, KI[kata], 'p3_W', al); x, y, _ = run(s, KI[kata], 'p3_W', al, V); print('当て直して同じか', float(np.abs(x - p).max()), float(np.abs(y - q).max())); print('決めた値', {k: V[k] for k in ('1着の付け直し', '3着内の付け直し', '着差のモデル')}, V['3着内の帯の直し']['値'])
+    s.cmp(f'中央：{kata} を足した形（期間の外で決めた値） と 今の形（同じやり方で決め直し）', new, nc); s.cmp(f'中央：{kata} を足した形（期間の外で決めた値） と 今の本番の値（全部の年で決めた物）', new, now); [s.cmp(f'中央：{kata} を足した形 と 両（JN1 の形。どちらも期間の外で決めた値）', new, whole(s, KI['両'], 'p3_W')) for _ in [0] if kata[:1] == '走']; p, q, V = run(s, KI[kata], 'p3_W', al); x, y, _ = run(s, KI[kata], 'p3_W', al, V); print('当て直して同じか', float(np.abs(x - p).max()), float(np.abs(y - q).max())); print('決めた値', {k: V[k] for k in ('1着の付け直し', '3着内の付け直し', '着差のモデル')}, V['3着内の帯の直し']['値'])
     fa = s.per == 'A'; lam = json.load(open(f'{JR}/jra_wide_calib.json', encoding='utf-8')); ren, pair, wide, _, PR, WD, _ = Z.calibs(s, *new, fa, lam['λ2'], lam['λ3']); k = PR[:, 0] == 0; print('==== 馬連・ワイドの直し（2021〜23年で作って2024〜26年を見る）'); Z.band(np.interp(PR[k, 1], pair['見込み'], pair['直した見込み']), PR[k, 2], [.02, .05, .1, .15, .2, .3, .4], '馬連の組'); k = WD[:, 0] == 0; Z.band(np.interp(WD[k, 1], wide['見込み'], wide['直した見込み']), WD[k, 2], [.05, .1, .2, .3, .4, .5], 'ワイドの組')
     _, pair, wide, _, _, _, _ = Z.calibs(s, p, q, al, lam['λ2'], lam['λ3'])
     if 'write' in sys.argv:
         W = json.load(open(f'{JR}/../an/nar_fix.json', encoding='utf-8'))['重み（3着内）']; F = json.load(open(f'{JR}/jra_fix.json', encoding='utf-8')); o = F.get('ニューラルネット') or {}
-        F['ニューラルネット'] = {'使う': o.get('使う', False), '種類': KI[kata], '回数': F['NNの回数'], '重み': W['値'], '止め方も': W['止め方も'], '表': '_nn', '値': V, '作り方': '検証計画 JN1。毎朝、木と同じ行（前の年まで）でニューラルネット（NN＝名前を覚えない、NA＝騎手・調教師・父・母父・馬主・生産者の名前も覚える）と、3着内用の着の重みの木を学び、1着と3着内に掛ける（jnn.py）。値は2021〜2026年の全部で決めた（jra_refit2.py）'}
+        F['ニューラルネット'] = {'使う': o.get('使う', False), '種類': KI[kata], '回数': F['NNの回数'], '重み': W['値'], '止め方も': W['止め方も'], '表': '_nn', **({'走り': F['走りを読むNN']} if kata[:1] == '走' else {}), '値': V, '作り方': '検証計画 JN1。毎朝、木と同じ行（前の年まで）でニューラルネット（NN＝名前を覚えない、NA＝騎手・調教師・父・母父・馬主・生産者の名前も覚える）と、3着内用の着の重みの木を学び、1着と3着内に掛ける（jnn.py）。値は2021〜2026年の全部で決めた（jra_refit2.py）'}
         json.dump(F, open(f'{JR}/jra_fix.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
         for n, x in (('pair', pair), ('wide', wide)): x['作り方'] = '検証計画 JN1。ニューラルネットを足した形の見込みで作り直した表（2021〜2026年、jra_refit2.py）'; json.dump(x, open(f'{JR}/jra_{n}_calib_nn.json', 'w', encoding='utf-8'), ensure_ascii=False)
         print('書いた')
