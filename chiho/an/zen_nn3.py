@@ -37,27 +37,27 @@ def vocab(X, ents, lo=20):
 def ids(X, V): return np.column_stack([name_key(X, e).map(V[e]).fillna(0).astype(np.int32).values for e in V]) if V else np.zeros((len(X), 0), np.int32)
 
 
-def fit(X, F, seeds=(0, 1, 2), epochs=12, lr=3e-3, wd=1e-2, drop=.3, hid=(512, 256, 64), batch=256, wt=(1., .5, .25), ema=.999, rw=None, log=None, ents=(), attn=0, heads=4, pe=.1, edrop=.0):
-    """ents：名前を覚える物（ENT の鍵）。attn：注意の層の数。ほかは zen_nn.fit と同じ"""
+def fit(X, F, seeds=(0, 1, 2), epochs=12, lr=3e-3, wd=1e-2, drop=.3, hid=(512, 256, 64), batch=256, wt=(1., .5, .25), ema=.999, rw=None, log=None, ents=(), attn=0, heads=4, pe=.1, lo=20, ewd=None, elr=1., late=0):
+    """ents：名前を覚える物（ENT の鍵）。attn：注意の層の数。pe：学ぶ時に「知らない」へ替える割合、lo：これより少ない名前は「知らない」、ewd：名前の数を0へ引き戻す強さ（None＝wd と同じ）、elr：名前の数の学ぶ速さの倍率、late：1＝名前を最後の層だけに入れる。ほかは zen_nn.fit と同じ"""
     import jax, jax.numpy as jnp
-    P = N1.prep_fit(X, F); A, M = N1.prep(X, P); V = vocab(X, ents); I = ids(X, V); T, W = N1.races(X); keep = (W == 1).any(1) & ((T >= 0).sum(1) >= 2); T, W = T[keep], W[keep]; rwr = np.ones(len(T), np.float32) if rw is None else np.asarray(rw, np.float32)[T[:, 0]]
-    d = A.shape[1]; ne = sum(DIM[e] for e in ents); D = 2 * d + M.shape[1] + ne; h1, h2, h3 = hid; cfg = dict(attn=attn, heads=heads, ents=list(ents))
+    P = N1.prep_fit(X, F); A, M = N1.prep(X, P); V = vocab(X, ents, lo); I = ids(X, V); T, W = N1.races(X); keep = (W == 1).any(1) & ((T >= 0).sum(1) >= 2); T, W = T[keep], W[keep]; rwr = np.ones(len(T), np.float32) if rw is None else np.asarray(rw, np.float32)[T[:, 0]]
+    d = A.shape[1]; ne = sum(DIM[e] for e in ents); D = 2 * d + M.shape[1] + (0 if late else ne); h1, h2, h3 = hid; cfg = dict(attn=attn, heads=heads, ents=list(ents), late=int(late)); ewd = wd if ewd is None else ewd
 
     def init(key):
-        ks = iter(jax.random.split(key, 8 + 8 * attn + len(ents))); de = lambda a, b, g=1.: (jax.random.normal(next(ks), (a, b)) * np.sqrt(2 / a) * g, jnp.zeros(b)); p = dict(l1=de(D, h1), l2=de(h1, h2), l3=de(3 * h2, h3), l4=de(h3, 1, .1))
+        ks = iter(jax.random.split(key, 8 + 8 * attn + len(ents))); de = lambda a, b, g=1.: (jax.random.normal(next(ks), (a, b)) * np.sqrt(2 / a) * g, jnp.zeros(b)); p = dict(l1=de(D, h1), l2=de(h1, h2), l3=de(3 * h2 + (ne if late else 0), h3), l4=de(h3, 1, .1))
         for i in range(attn): p[f'q{i}'] = de(h2, 3 * h2, .7); p[f'o{i}'] = de(h2, h2, .1); p[f'f{i}'] = de(h2, h2); p[f'g{i}'] = de(h2, h2, .1); p[f'n{i}'] = (jnp.ones(h2), jnp.zeros(h2)); p[f'm{i}'] = (jnp.ones(h2), jnp.zeros(h2))
         for e in ents: p[f'e_{e}'] = jax.random.normal(next(ks), (len(V[e]) + 1, DIM[e])) * .05
         return p
 
     def net(p, a, m, ix, mk, key=None):
         k = mk[..., None]; n = k.sum(1, keepdims=True); ks = iter(jax.random.split(key, 12 + 4 * attn)) if key is not None else None; dr = (lambda v, r=drop: v * jax.random.bernoulli(next(ks), 1 - r, v.shape) / (1 - r)) if key is not None else (lambda v, r=drop: v)
-        x = [a, (a - (a * k).sum(1, keepdims=True) / n) * k, m]
-        for j, e in enumerate(ents): i = ix[..., j]; i = jnp.where(jax.random.bernoulli(next(ks), pe, i.shape), 0, i) if key is not None else i; x.append(p[f'e_{e}'][i] * k)
+        x = [a, (a - (a * k).sum(1, keepdims=True) / n) * k, m]; z = []
+        for j, e in enumerate(ents): i = ix[..., j]; i = jnp.where(jax.random.bernoulli(next(ks), pe, i.shape), 0, i) if key is not None else i; (z if late else x).append(p[f'e_{e}'][i] * k)
         h = dr(jax.nn.relu(jnp.concatenate(x, -1) @ p['l1'][0] + p['l1'][1])); h = dr(jax.nn.relu(h @ p['l2'][0] + p['l2'][1])); ln = lambda v, q: ((v - v.mean(-1, keepdims=True)) / jnp.sqrt(v.var(-1, keepdims=True) + 1e-5)) * q[0] + q[1]; B, N, C = h.shape
         for i in range(attn):
             q, r, v = jnp.split(ln(h, p[f'n{i}']) @ p[f'q{i}'][0] + p[f'q{i}'][1], 3, -1); sp = lambda z: z.reshape(B, N, heads, C // heads).transpose(0, 2, 1, 3); s = sp(q) @ sp(r).transpose(0, 1, 3, 2) / np.sqrt(C // heads); s = jax.nn.softmax(jnp.where(mk[:, None, None, :] > 0, s, -1e9), -1)
             h = h + dr((s @ sp(v)).transpose(0, 2, 1, 3).reshape(B, N, C) @ p[f'o{i}'][0] + p[f'o{i}'][1], .1); h = h + dr(jax.nn.relu(ln(h, p[f'm{i}']) @ p[f'f{i}'][0] + p[f'f{i}'][1]) @ p[f'g{i}'][0] + p[f'g{i}'][1], .1)
-        mean = (h * k).sum(1, keepdims=True) / n; mx = jnp.where(k > 0, h, -1e9).max(1, keepdims=True); h = jnp.concatenate([h, jnp.broadcast_to(mean, h.shape), jnp.broadcast_to(mx, h.shape)], -1); h = dr(jax.nn.relu(h @ p['l3'][0] + p['l3'][1])); return (h @ p['l4'][0] + p['l4'][1])[..., 0]
+        mean = (h * k).sum(1, keepdims=True) / n; mx = jnp.where(k > 0, h, -1e9).max(1, keepdims=True); h = jnp.concatenate([h, jnp.broadcast_to(mean, h.shape), jnp.broadcast_to(mx, h.shape)] + z, -1); h = dr(jax.nn.relu(h @ p['l3'][0] + p['l3'][1])); return (h @ p['l4'][0] + p['l4'][1])[..., 0]
 
     def loss(p, a, m, ix, mk, o, w, key):
         s = net(p, a, m, ix, mk, key); al = mk > 0; L = 0.
@@ -69,7 +69,7 @@ def fit(X, F, seeds=(0, 1, 2), epochs=12, lr=3e-3, wd=1e-2, drop=.3, hid=(512, 2
     @jax.jit
     def step(p, mu, nu, e, i, a, m, ix, mk, o, w, key):
         v, g = jax.value_and_grad(loss)(p, a, m, ix, mk, o, w, key); t = i + 1; l = lr * jnp.minimum(1., t / (.05 * steps + 1)) * .5 * (1 + jnp.cos(jnp.pi * jnp.minimum(1., t / steps)))
-        mu = tm(lambda x, y: .9 * x + .1 * y, mu, g); nu = tm(lambda x, y: .999 * x + .001 * y * y, nu, g); p = tm(lambda q, x, y: q - l * ((x / (1 - .9 ** t)) / (jnp.sqrt(y / (1 - .999 ** t)) + 1e-8) + (wd * q if q.ndim == 2 else 0.)), p, mu, nu)
+        mu = tm(lambda x, y: .9 * x + .1 * y, mu, g); nu = tm(lambda x, y: .999 * x + .001 * y * y, nu, g); p = {c: tm(lambda q, x, y, r=(elr if c[:2] == 'e_' else 1.), u=(ewd if c[:2] == 'e_' else wd): q - l * r * ((x / (1 - .9 ** t)) / (jnp.sqrt(y / (1 - .999 ** t)) + 1e-8) + (u * q if q.ndim == 2 else 0.)), p[c], mu[c], nu[c]) for c in p}
         d_ = jnp.minimum(ema, (1. + t) / (10. + t)); return p, mu, nu, tm(lambda x, y: d_ * x + (1 - d_) * y, e, p), v
 
     for sd in seeds:
@@ -87,11 +87,11 @@ def score(md, X, A, M, I, T):
     """numpy だけで点数を出す（X の行の順）"""
     p, c = md['p'], md['cfg']; s = np.full(len(X), np.nan); relu = lambda v: np.maximum(v, 0); ln = lambda v, q: ((v - v.mean(-1, keepdims=True)) / np.sqrt(v.var(-1, keepdims=True) + 1e-5)) * q[0] + q[1]; f = lambda v, k: v @ p[k][0] + p[k][1]
     for b in range(0, len(T), 1000):
-        t = T[b:b + 1000]; mk = (t >= 0).astype(np.float32); k = mk[..., None]; n = k.sum(1, keepdims=True); a = A[t] * k; x = [a, (a - a.sum(1, keepdims=True) / n) * k, M[t].astype(np.float32) * k] + [p[f'e_{e}'][I[t][..., j] * (t >= 0)] * k for j, e in enumerate(c['ents'])]
+        t = T[b:b + 1000]; mk = (t >= 0).astype(np.float32); k = mk[..., None]; n = k.sum(1, keepdims=True); a = A[t] * k; z = [p[f'e_{e}'][I[t][..., j] * (t >= 0)] * k for j, e in enumerate(c['ents'])]; x = [a, (a - a.sum(1, keepdims=True) / n) * k, M[t].astype(np.float32) * k] + ([] if c.get('late') else z)
         h = relu(f(relu(f(np.concatenate(x, -1), 'l1')), 'l2')); B, N, C = h.shape; H = c['heads']; sp = lambda z: z.reshape(B, N, H, C // H).transpose(0, 2, 1, 3)
         for i in range(c['attn']):
             q, r, v = np.split(f(ln(h, p[f'n{i}']), f'q{i}'), 3, -1); w = sp(q) @ sp(r).transpose(0, 1, 3, 2) / np.sqrt(C // H); w = np.where(mk[:, None, None, :] > 0, w, -1e9); w = np.exp(w - w.max(-1, keepdims=True)); w = w / w.sum(-1, keepdims=True); h = h + f((w @ sp(v)).transpose(0, 2, 1, 3).reshape(B, N, C), f'o{i}'); h = h + f(relu(f(ln(h, p[f'm{i}']), f'f{i}')), f'g{i}')
-        mean = (h * k).sum(1, keepdims=True) / n; mx = np.where(k > 0, h, -1e9).max(1, keepdims=True); h = np.concatenate([h, np.broadcast_to(mean, h.shape), np.broadcast_to(mx, h.shape)], -1); v = f(relu(f(h, 'l3')), 'l4')[..., 0]; j = t >= 0; s[t[j]] = v[j]
+        mean = (h * k).sum(1, keepdims=True) / n; mx = np.where(k > 0, h, -1e9).max(1, keepdims=True); h = np.concatenate([h, np.broadcast_to(mean, h.shape), np.broadcast_to(mx, h.shape)] + (z if c.get('late') else []), -1); v = f(relu(f(h, 'l3')), 'l4')[..., 0]; j = t >= 0; s[t[j]] = v[j]
     return s
 
 
