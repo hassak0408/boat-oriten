@@ -73,6 +73,7 @@ var Q12 = (function () {
     F['A級人数'] = per.cls.filter(function (x) { return x <= 2; }).length;
     var wk = true; for (var i = 0; i < 6; i++) if (per.pcrs[i] !== i + 1) wk = false;
     F['枠なり'] = wk ? 1 : 0;
+    if (race.hid_) for (var hk in race.hid_) F[hk] = race.hid_[hk];   // 版18：隠れた率（2-1・4-5 の機械の材料）
     return { F: F, ext: per.ext };
   }
   function inBits(bits, val) { val = val >>> 0; return ((bits[val >>> 5] >>> (val & 31)) & 1) === 1; }
