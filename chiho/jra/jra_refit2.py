@@ -6,7 +6,7 @@ import glob, json, sys, numpy as np, pandas as pd
 from scipy.optimize import minimize_scalar
 sys.path.insert(0, '/home/claude/boat-oriten/chiho/work'); sys.path.insert(0, '/home/claude/boat-oriten/chiho/jra')
 import jk_nt1cmp as J, jk_q1, zen_refit as Z
-JR = '/home/claude/boat-oriten/chiho/jra'; num = J.E.num; K0 = J.K0; BB = J.E.BB; KI = {'NN': ['NN'], 'NA': ['NA'], '両': ['NN', 'NA'], '木': [], '走': ['NN', 'NA', 'SQ'], '走地': ['NN', 'NA', 'SQM']}; kata = next((k for k in KI if k in sys.argv), '両')      # 走・走地＝過去の走りを読む NN も足す（検証計画 SQ1 の中央版）; rd4 = lambda d: {k: round(float(v), 4) for k, v in d.items()}
+JR = '/home/claude/boat-oriten/chiho/jra'; num = J.E.num; K0 = J.K0; BB = J.E.BB; KI = {'NN': ['NN'], 'NA': ['NA'], '両': ['NN', 'NA'], '木': [], '走': ['NN', 'NA', 'SQ'], '走地': ['NN', 'NA', 'SQM']}; kata = next((k for k in KI if k in sys.argv), '両'); rd4 = lambda d: {k: round(float(v), 4) for k, v in d.items()}      # 走・走地＝過去の走りを読む NN も足す（検証計画 SQ1 の中央版）
 
 
 def load():
