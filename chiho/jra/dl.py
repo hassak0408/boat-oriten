@@ -72,8 +72,13 @@ def main():
             p = f'{out}/{n}_races.csv.gz'
             if not os.path.exists(p): return False
             with gzip.open(p, 'rt', encoding='utf-8') as fh: return RC[-1] in next(csv.reader([fh.readline()]))
+
+        def mixed(n):      # 着順のある馬の騎手名に数字が混ざっている日（いちばん下の馬に払戻の字が混ざった読み違い。2026年12月）
+            p = f'{out}/{n}_horses.csv.gz'
+            if not os.path.exists(p): return False
+            with gzip.open(p, 'rt', encoding='utf-8') as fh: return any(x['着順'] and re.search(r'[0-9]', x['騎手']) for x in csv.DictReader(fh))
         done = lambda n: ((idx.get(n, {}).get('済') and idx[n].get('レース', 1) > 0) or idx.get(n, {}).get('試した', 0) >= 5) and (redo != 'all' or has_new(n)) and not (redo == '1' and idx[n].get('合わないレース')) \
-            and not (redo == 'lap' and idx[n].get('ラップが合わない'))      # lap：ラップの数が距離と合わないレースがあった日を読み直す。レースが0の日（読み取れなかった日）は済みにしない
+            and not (redo == 'lap' and idx[n].get('ラップが合わない')) and not (redo == 'maze' and mixed(n))      # lap：ラップの数が距離と合わないレースがあった日を読み直す。レースが0の日（読み取れなかった日）は済みにしない
         print(y, 'PDFの数', len(names), 'うち済み', sum(1 for n in names if done(n)), flush=True)
         for name in names:
             if done(name): continue

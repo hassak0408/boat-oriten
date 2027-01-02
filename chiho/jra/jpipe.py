@@ -38,6 +38,7 @@ C = pd.read_csv(cf, dtype=str, keep_default_na=False)
 C = C[C['芝ダ'].isin(['芝', 'ダート']) & (C['状態'] == '')].copy()
 if not len(C):
     log('今日の平地のレースが無い', today); sys.exit(0)
+C.loc[C['性'] == '', '性'] = 'セ'      # 2027-01-02 までの出馬表は「せん4」を読めず、セン馬だけ性と齢が空だった（card.py は直した。齢は jfeat.py で、前の走りの生まれ年から埋まる）
 C['馬場'] = C.get('馬場', '').replace('', '良') if '馬場' in C else '良'
 C['天候'] = C.get('天候', '').replace('', '晴') if '天候' in C else '晴'
 for c in ('着順', 'タイム', '単勝オッズ', '人気', '馬体重', '増減', 'ブリンカー', '角', '上り3F', '払戻'):

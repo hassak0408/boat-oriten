@@ -109,9 +109,9 @@ def parse_block(chars, meta=None):
     xref = sorted(x for _, x in cand)[len(cand) // 2]
     tops = [t for t, x in cand if abs(x - xref) < 4]
     end_t = next((t for t, cs in L if '頭' in ''.join(ctext(c['text']) for c in cs) and '(' in z2h(''.join(ctext(c['text']) for c in cs)) and t > tops[-1]), tops[-1] + 12)
-    horses = []
+    horses = []; gp = sorted(b - a for a, b in zip(tops, tops[1:])); gp = gp[len(gp) // 2] if gp else 11.
     for i, t in enumerate(tops):
-        lo = t - 3.2; hi = (tops[i + 1] - 3.2) if i + 1 < len(tops) else end_t - 2
+        lo = t - 3.2; hi = min((tops[i + 1] - 3.2) if i + 1 < len(tops) else end_t - 2, lo + 1.8 * gp)      # 払戻などの行を次の馬と見まちがえた時、いちばん下の馬に下の字が混ざらないように、行の間隔の1.8倍で止める（12/19〜27 の字の形で読む PDF）
         band = [c for c in chars if lo <= c['top'] < hi]
         col = defaultdict(list)
         for c in band:

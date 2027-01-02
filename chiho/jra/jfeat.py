@@ -23,15 +23,30 @@ def clean_name(s):
     return s.split('(')[0].strip()
 
 
-def clean_person(s):
-    """騎手・調教師・馬主・生産者：印・空白・国名・会社の印を取る。読めない字（〓）はそのまま残す（同じ人は同じ形になる）"""
+def clean_person(s, strip=True):
+    """騎手・調教師・馬主・生産者：印・空白・国名・会社の印を取る。読めない字（〓）はそのまま残す（同じ人は同じ形になる）。strip：頭や後ろの 〓 も取る"""
     s = str(s) if isinstance(s, str) else ''
     s = re.sub(MARK, '', s)
     s = re.sub(r'\((?:株|有|同|合|社|財|豪|英|仏|愛|独|伊|米|香|南ア|新|加|首|UAE)\)', '', s)
     s = s.replace('株式会社', '').replace('有限会社', '').replace('合同会社', '').replace(' ', '').replace('　', '')
     s = re.sub(r'氏$', '', s)
-    s = re.sub(r'^〓+|〓+$', '', s)          # 頭や後ろの（株）（有）が読めない字になったもの
+    if strip: s = re.sub(r'^〓+|〓+$', '', s)          # 頭や後ろの（株）（有）が読めない字になったもの
     return s
+
+
+def join_names(v, new):
+    """名前の列 v（clean_person の strip=False）の、読めない字（〓）のある名前を、読める形にそろえる。new：ふつうの字で読めている行の印（出馬表と、2026-12-12 からの字の形で読む結果）。
+    前の結果の「〓島克駿」は、出馬表では「鮫島克駿」。頭の 〓 を取っただけだと別人になる（2027-01-02 に見つけた。鮫島克駿・辻野泰之・辻哲英・松本好隆など）。
+    1) 〓 を取った形が読めている名前にある → それ（「〓ウイン」＝（株）ウイン）。2) 同じ長さで、〓 のほかの字が全部合う名前が1つだけ → それ（前の結果の 〓 は「前の結果では1度も読めていない名前」だけから選ぶ。読める名前なら 〓 にならないので）。3) どちらも無ければ 〓 を取る"""
+    new = np.asarray(new, bool); u = pd.Series(v); bad = u.str.contains('〓', regex=False); ok_old = set(u[~bad & ~new]); ok_new = set(u[~bad & new]); full = ok_old | ok_new; only = {}
+    for f in full: only.setdefault(len(f), []).append(f)
+
+    def one(n, pool):
+        s = re.sub(r'^〓+|〓+$', '', n)
+        if s and s in full: return s
+        c = [f for f in only.get(len(n), []) if f in pool and all(b == '〓' or a == b for a, b in zip(f, n))]
+        return c[0] if len(c) == 1 else s
+    o = u.copy(); k = bad & ~new; o[k] = u[k].map({n: one(n, ok_new - ok_old) for n in set(u[k])}); k = bad & new; o[k] = u[k].map({n: one(n, full) for n in set(u[k])}); return o
 
 
 def align(card_vals, hist_vals):
@@ -255,8 +270,10 @@ def build(root, card=None, verbose=True, years=None, ses=None, ped=False):
     H = H.sort_values(['馬', '年月日', 'R']).reset_index(drop=True)
     gap = pd.to_datetime(H['年月日'], format='%Y%m%d').groupby(H['馬']).diff().dt.days
     H['馬'] = H['馬'] + '#' + (gap > 1095).groupby(H['馬']).cumsum().astype(str)
+    _y = num(H['年月日'].str[:4]); H['齢'] = H['齢'].fillna(_y - (_y - H['齢']).groupby(H['馬']).transform('median'))      # 齢の読めない行は、その馬のほかの走りから分かる生まれ年で埋める
+    H['騎手'] = H['騎手'].astype(str).str.replace(r'[,，0-9].*$', '', regex=True).str.replace(r'\([^)]*\)?', '', regex=True)      # 「J.モレイラ(伯刺)」「吉原寛人(金沢)」：出馬表には国・所属が付かないので取る（付いたままだと、朝の一覧では初めての騎手とみなされていた）。数字から後ろは払戻の字の混ざり
     for c in ['騎手', '調教師', '馬主', '生産']:
-        H[c] = H[c].map(clean_person)
+        H[c] = join_names(H[c].map(lambda x: clean_person(x, strip=False)), H['予測'] | (H['年月日'] >= '20261212'))
         if H['予測'].any():
             mp = align(H.loc[H['予測'], c], H.loc[~H['予測'], c])
             H.loc[H['予測'], c] = H.loc[H['予測'], c].replace(mp)
