@@ -13,6 +13,7 @@ for a, b in (('同馬場走', '良走'), ('同馬場着率', '良着率')): H[a]
 kt = {'1': '昔', '3': '木', '4': '名前'}.get(''.join(sys.argv[4:5]), 'NN'); fm = {'木': {'順': 'ki', 'NN': None}, 'NN': None}.get(kt, 0)
 if fm == 0: fm = json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8'))['全部の場で学ぶ']['形'][kt + ('・値' if g == '5' else '・値（外の場）')]
 if (fm or {}).get('名前'): import zen_nn3; zen_nn3.add_names(H, [f'{store}/data_all'])
+import cj_feat; cj_feat.add(H, f'{store}/jra/data', [f'{store}/data_all'])
 P, m = zen.predict(mp, H, day, fm); print(m, len(H)); o = H[[c for c in ZF.KEY + ['馬番', '年', 'n', '勝', '3着内', '着', '人気'] + ZF.AFTER if c in H]].copy()
 for k, v in P.items(): o[k] = v
 o.to_csv(f'{store}/data/exp/zenraw_{day}_{g}.csv.gz', index=False, float_format='%.8g'); print('できた', list(P))

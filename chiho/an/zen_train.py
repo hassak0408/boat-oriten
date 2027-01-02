@@ -17,6 +17,9 @@ if old:
     oy = sorted(H.loc[H['昔'] == 1, '年'].unique().tolist()); log('昔の分の年', oy, '頭', int((H['昔'] == 1).sum()))
     if oy[0] > 2006 or len(oy) < 11: raise SystemExit('昔のデータがそろっていない（2006〜2016年が要る）')
 if end: H = H[H['年月日'] <= end].reset_index(drop=True)
+if json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8')).get('中央の成績'):      # 中央での成績の材料（検証計画 CJ1）。順を学ぶモデルとニューラルネットの材料に足す
+    import cj_feat as CJ
+    CJ.add(H, f'{store}/jra/data', [f'{store}/data_all'], log=log); F['順'] = F['順'] + CJ.NAMES
 now = H['昔'] == 0; last = H.loc[now, '年月日'].max(); NF = json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8')); use = lambda k: [c for c in F[k] if H[c].nunique(dropna=True) >= 2]; FS, FT = use('順'), use('3着内'); os.makedirs(out, exist_ok=True)
 log(part, '学ぶ頭', len(H), '今の分', int(now.sum()), '最後の日', last, '場ごと', H.loc[now, '場'].str.strip().value_counts().to_dict()); rw = np.where(now, 1., .5) if old else None
 if kind == '木':

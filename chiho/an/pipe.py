@@ -193,7 +193,7 @@ if SOFT and _ZN.get('値') and (_ZN.get('使う') or os.environ.get('CHIHO_ZEN')
         for _kt in (os.environ['CHIHO_KATA'].split(',') if os.environ.get('CHIHO_KATA') else _ZN.get('使う形') or ['NN', '木']):
             _vk = {'木': ''}.get(_kt, _kt + '・') + _v0; _fm = {'木': {'順': 'ki', 'NN': None}, 'NN': {'順': 'ki', 'NN': 'nn'}}.get(_kt) or (_ZN.get('形') or {}).get(_vk)
             if not _ZN.get(_vk) or not _fm: continue
-            try: _zen, _zm0 = zen.predict(_mp, TE, today, _fm)
+            try: _zen, _zm0 = zen.predict(_mp, TE, today, _fm, f"{os.environ.get('CHIHO_STORE') or store}/jra/data")
             except Exception as _e: log('この形は使えない（次の形を試す）', _vk, repr(_e)[:300]); continue
             NFIX = {**NFIX, **_ZN[_vk]}; log('全部の場で学んだモデルを使う', _zm0, '／直しは', _vk); break
         if _zen is None: raise RuntimeError('使える形が無い')

@@ -45,12 +45,18 @@ def _trees(d, k, n):
     return [lgb.Booster(model_str=gzip.open(f'{d}/{k}_{i}.txt.gz', 'rt', encoding='utf-8').read()) for i in range(n)]
 
 
-def predict(path, TE, today, form=None):
+def predict(path, TE, today, form=None, jra=None):
     """TE（pipe.py の今日の馬の表）に、1着 p1・そこからの3着内 p3順・直接の3着内 p3・着差 mg と、ニューラルネットの1着 nn1・3着内 nn3（名前も覚える方は na1・na3）を出して返す（行の順は TE のまま）。
+    jra＝中央の成績の置き場（jra/data）。学んだ物の材料に中央の成績（中_◯。検証計画 CJ1）があり、TE に無い時に、ここから作る。
     古すぎる・合わない物なら止める（呼ぶ側で前の形に戻す）"""
     import jsoft
     form = {**FORM, **(form or {})}; form = {k: v for k, v in form.items() if v}
     if not has(path, form): raise RuntimeError(f'学んだ物がそろっていない {form}')
+    cj = {c for p in {'ki', *form.values()} for c in json.load(open(f'{where(path, p)}/meta.json', encoding='utf-8'))['順'] if c.startswith('中_')}
+    if cj - set(TE.columns):
+        import cj_feat
+        if not (jra and os.path.isdir(jra)): raise RuntimeError('中央の成績の置き場が無い')
+        C = cj_feat.attach(TE, cj_feat.table(jra)); C.index = TE.index; TE = TE.join(C[[c for c in C if c not in TE]])
     mk, X = _meta(path, 'ki', TE, today); d = where(path, 'ki'); out = dict(p3=np.mean([b.predict(X[mk['3着内']]) for b in _trees(d, 'top3', mk['乱数'])], axis=0), mg=np.mean([b.predict(X[mk['3着内']]) for b in _trees(d, 'margin', mk['乱数'])], axis=0)); days = {'ki': mk['学んだ最後の日']}
     for k, p in form.items():
         m, B = (mk, X) if p == 'ki' else _meta(path, p, TE, today); d = where(path, p); days[p] = m['学んだ最後の日']
