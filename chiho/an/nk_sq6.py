@@ -1,5 +1,5 @@
 """地方：SQ1 の6年分（検証計画 SQ1）。過去の走りを1つずつ読む NN（zen_nn4.BEST。2020年だけで選んだ作り）で、Y年の14場の全部の馬の見込みを出す。材料は本番に入れる形（順を学ぶモデルの材料＋中央での成績 CJ1）、走りの並びは地方の全部の場と中央の平地を1本につないだ物（seq_runs.py）。乱数3つ。
-  部分1（5場用）：SQo＝昔の分（枝 old）も重み半分で学ぶ。部分2（外の場用）：SQn＝今の分（2017年〜Y−1年）だけで学ぶ（名前の NN の時の分け方と同じ）
+  部分2（14場とも。決めごとに使う）：SQn＝今の分（2017年〜Y−1年）だけで学ぶ。部分1（あとで 5場だけ試す足し）：SQo＝昔の分（枝 old）も重み半分で学ぶ
 出力：STORE/data/exp/nk_sq6p部分_pred_年.csv.gz（p1_SQo・p3_SQo／p1_SQn・p3_SQn）。使い方：python chiho/an/nk_sq6.py STORE 年 部分（chiho-exp で並べて動かす）"""
 import os, sys, subprocess, tempfile, time
 import numpy as np, pandas as pd
