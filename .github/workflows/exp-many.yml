@@ -1,0 +1,95 @@
+# 試し（chiho/an/nk_*.py・chiho/jra/jk_*.py）を、引数をいくつも渡して順番に動かす（手で動かすだけ）。中身は chiho-exp・jra-exp と同じで、同時に動かす数を parallel までに抑える
+#   （GitHub で同時に動かせる数は、競艇の時刻の決まった仕事と分け合っているので）。材料と出力は非公開のリポジトリ hassak0408/chiho-keiba。ここの記録（ログ）に出すのは、まとめの数字だけ。
+name: exp-many
+on:
+  workflow_dispatch:
+    inputs:
+      script:
+        description: '動かすもの（nk_*.py か jk_*.py の名前）'
+        required: true
+      args:
+        description: '引数の並び（; で区切る。例：2026 2;2025 2）'
+        required: true
+      parallel:
+        description: '同時に動かす数（1〜12）'
+        required: false
+        default: '6'
+permissions:
+  contents: read
+concurrency:
+  group: exp-many-${{ inputs.script }}-${{ inputs.args }}
+  cancel-in-progress: false
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      list: ${{ steps.s.outputs.list }}
+      par: ${{ steps.s.outputs.par }}
+    steps:
+      - id: s
+        env:
+          SCRIPT: ${{ inputs.script }}
+          ARGS: ${{ inputs.args }}
+          PAR: ${{ inputs.parallel }}
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json, os, re
+          s, a, p = os.environ['SCRIPT'], os.environ['ARGS'], os.environ['PAR']
+          if not re.fullmatch(r'(nk|jk)_[a-z0-9_]+\.py', s): raise SystemExit('名前が違う')
+          L = [' '.join(x.split()) for x in a.split(';') if x.strip()]
+          if not L or len(L) > 40 or any(not re.fullmatch(r'[0-9 ]+', x) for x in L): raise SystemExit('引数は数字と空白だけ')
+          if not re.fullmatch(r'[1-9]|1[0-2]', p): raise SystemExit('同時に動かす数が違う')
+          print('list=' + json.dumps(L)); print('par=' + p)
+          PY
+  run:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJson(needs.plan.outputs.par) }}
+      matrix:
+        args: ${{ fromJson(needs.plan.outputs.list) }}
+    env:
+      SCRIPT: ${{ inputs.script }}
+      ARGS: ${{ matrix.args }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 1
+      - uses: actions/checkout@v4
+        with:
+          repository: hassak0408/chiho-keiba
+          token: ${{ secrets.CHIHO_TOKEN }}
+          path: store
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install requests pandas scikit-learn scipy lightgbm jax
+      - name: 動かす
+        run: |
+          case "$SCRIPT" in nk_*) D=chiho/an; O=data/exp;; *) D=chiho/jra; O=jra/exp;; esac
+          echo "OUT=$O" >> "$GITHUB_ENV"
+          python "$D/$SCRIPT" store $ARGS
+      - name: 保存
+        working-directory: store
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git status --porcelain --untracked-files=all -- "$OUT" | awk '{print $NF}' > /tmp/changed.txt      # この回で作った・替えたファイルだけを載せ直す
+          if [ ! -s /tmp/changed.txt ]; then echo "変更なし"; exit 0; fi
+          rm -rf /tmp/out && mkdir -p /tmp/out
+          while read -r f; do mkdir -p "/tmp/out/$(dirname "$f")"; cp "$f" "/tmp/out/$f"; done < /tmp/changed.txt
+          for i in 1 2 3 4 5 6 7 8; do
+            git fetch -q --depth 1 origin main && git reset -q --hard origin/main
+            cp -r /tmp/out/. ./
+            git add "$OUT"
+            if git diff --cached --quiet; then echo "変更なし"; exit 0; fi
+            git commit -q -m "試しの見込み（$SCRIPT $ARGS）"
+            if git push -q origin HEAD:main; then exit 0; fi
+            sleep $((RANDOM % 15 + 5))
+          done
+          echo "保存できなかった"; exit 1
