@@ -39,7 +39,7 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
           import json
           P = json.load(open('chiho/an/nar_fix.json', encoding='utf-8'))['学ぶ部分']
-          if not P or len(set(P)) != len(P) or set(P) - {'ki', 'ki_old', 'nn', 'nn_old', 'na', 'na_old'} or 'ki' not in P: raise SystemExit('「学ぶ部分」が違う')
+          if not P or len(set(P)) != len(P) or set(P) - {'ki', 'ki_old', 'nn', 'nn_old', 'na', 'na_old', 'sq', 'sq_old'} or 'ki' not in P: raise SystemExit('「学ぶ部分」が違う')
           print('parts=' + json.dumps(P))
           PY
       - id: s

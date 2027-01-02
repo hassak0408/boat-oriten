@@ -193,7 +193,7 @@ if SOFT and _ZN.get('値') and (_ZN.get('使う') or os.environ.get('CHIHO_ZEN')
         for _kt in (os.environ['CHIHO_KATA'].split(',') if os.environ.get('CHIHO_KATA') else _ZN.get('使う形') or ['NN', '木']):
             _vk = {'木': ''}.get(_kt, _kt + '・') + _v0; _fm = {'木': {'順': 'ki', 'NN': None}, 'NN': {'順': 'ki', 'NN': 'nn'}}.get(_kt) or (_ZN.get('形') or {}).get(_vk)
             if not _ZN.get(_vk) or not _fm: continue
-            try: _zen, _zm0 = zen.predict(_mp, TE, today, _fm, f"{os.environ.get('CHIHO_STORE') or store}/jra/data")
+            try: _zen, _zm0 = zen.predict(_mp, TE, today, _fm, f"{os.environ.get('CHIHO_STORE') or store}/jra/data", dict(roots=[ALL], card=dict(R=TR, H=TH)))
             except Exception as _e: log('この形は使えない（次の形を試す）', _vk, repr(_e)[:300]); continue
             NFIX = {**NFIX, **_ZN[_vk]}; log('全部の場で学んだモデルを使う', _zm0, '／直しは', _vk); break
         if _zen is None: raise RuntimeError('使える形が無い')
@@ -231,12 +231,14 @@ if SOFT:      # 1着 ∝ 順を学ぶモデルの1着^a × HGBの3着内^b、3�
     if _nn: _s = _s + _nn['g'] * np.log(TE['nn1'].clip(1e-6))      # ニューラルネットの1着（検証計画 NN1）
     _na = (NFIX.get('名前のNN') or {}) if 'na1' in TE else {}
     if _na: _s = _s + _na['g'] * np.log(TE['na1'].clip(1e-6))      # 名前も覚えるニューラルネット（検証計画 NN3）
+    _sq = (NFIX.get('走りのNN') or {}) if 'sq1' in TE else {}
+    if _sq: _s = _s + _sq['g'] * np.log(TE['sq1'].clip(1e-6))      # 過去の走りを1つずつ読むニューラルネット（検証計画 SQ1）
     _s = _s - _s.groupby(_gk).transform('max')
     TE['p1'] = np.exp(_s); TE['p1'] = TE['p1'] / TE['p1'].groupby(_gk).transform('sum')
     _q = (TE['p3順'] * np.minimum(3, TE['n']) / TE['p3順'].groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     _b = pd.Series(np.where((TE['五場走数'] == 0) & (not NFIX.get('初めての馬も順')), TE['p3'], _q), index=TE.index); _b = (_b * np.minimum(3, TE['n']) / _b.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     _e = _b ** NFIX['c'] * np.exp(-_MG.get('f', 0.0) * _mm)
-    for _c, _d in (('nn3', _nn), ('na3', _na)):      # ニューラルネットの3着内
+    for _c, _d in (('nn3', _nn), ('na3', _na), ('sq3', _sq)):      # ニューラルネットの3着内
         if _d: _q = (TE[_c] * np.minimum(3, TE['n']) / TE[_c].groupby(_gk).transform('sum')).clip(1e-4, 0.97); _q = (_q * np.minimum(3, TE['n']) / _q.groupby(_gk).transform('sum')).clip(1e-4, 0.97); _e = _e * _q ** _d['k']
     TE['p3'] = (_e * np.minimum(3, TE['n']) / _e.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     # 枠の付け直し（検証計画 W1）：場×枠の群（内1〜2枠・中3〜6枠・外7〜8枠）ごとの値を1着の見込みに掛けて、足して1に直す。3着内は直さない。5場のほかの場は1のまま

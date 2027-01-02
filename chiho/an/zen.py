@@ -45,9 +45,10 @@ def _trees(d, k, n):
     return [lgb.Booster(model_str=gzip.open(f'{d}/{k}_{i}.txt.gz', 'rt', encoding='utf-8').read()) for i in range(n)]
 
 
-def predict(path, TE, today, form=None, jra=None):
+def predict(path, TE, today, form=None, jra=None, runs=None):
     """TE（pipe.py の今日の馬の表）に、1着 p1・そこからの3着内 p3順・直接の3着内 p3・着差 mg と、ニューラルネットの1着 nn1・3着内 nn3（名前も覚える方は na1・na3）を出して返す（行の順は TE のまま）。
     jra＝中央の成績の置き場（jra/data）。学んだ物の材料に中央の成績（中_◯。検証計画 CJ1）があり、TE に無い時に、ここから作る。
+    runs＝走りの並びの元（検証計画 SQ1。{'roots': 月ごとのデータの置き場, 'card': {'R': 今日のレース, 'H': 今日の馬}}）。形に「走り」がある時だけ使い、1着 sq1・3着内 sq3 を出す。
     古すぎる・合わない物なら止める（呼ぶ側で前の形に戻す）"""
     import jsoft
     form = {**FORM, **(form or {})}; form = {k: v for k, v in form.items() if v}
@@ -64,6 +65,12 @@ def predict(path, TE, today, form=None, jra=None):
         elif k == '順3': out['p3順'] = jsoft.predict(_trees(d, 'soft3', m['乱数']), B, m['順'])[1]
         elif k == 'NN': import zen_nn; out['nn1'], out['nn3'] = zen_nn.predict(zen_nn.load(f'{d}/nn.npz'), B)
         elif k == '名前': import zen_nn3; out['na1'], out['na3'] = zen_nn3.predict(zen_nn3.load(f'{d}/nn.npz'), B)
+        elif k == '走り':
+            import zen_nn4, seq_runs
+            ms = zen_nn4.load(f'{d}/nn.npz')
+            if not runs: raise RuntimeError('走りの並びの元が無い')
+            T, sq = seq_runs.build([seq_runs.nar(runs['roots'], last=str(int(today) - 1), card=runs['card']), seq_runs.jra(jra, os.path.join(os.path.dirname(jra), 'ses'))], K=ms[0]['cfg']['K']); B = B.assign(行=seq_runs.rows(T, B['競馬場'], B['競走年月日'], B['レース番号'], B['馬番'])); sq['B']['gi'][B['行'].values] = 0      # 今回の馬場は「良」とみなす
+            out['sq1'], out['sq3'] = zen_nn4.predict(ms, B, sq); del T, sq
         else: raise RuntimeError(f'知らない形 {k}')
     if not all(np.isfinite(v).all() for v in out.values()): raise RuntimeError('数でない見込みが出た')
-    return out, f"学んだ最後の日 {'・'.join(sorted(set(days.values())))}・学んだ頭 {mk['頭']:,}・材料 {len(mk['順'])}/{len(mk['3着内'])}・使った部分 {'・'.join(days)}"
+    return out, f"学んだ最後の日 {'・'.join(sorted(set(days.values())))}・学んだ頭 {mk['頭']:,}・材料 {len(mk['順'])}/{len(mk['3着内'])}・使った部分 {'・'.join(days)}{'・中央の成績あり' if cj else ''}"
