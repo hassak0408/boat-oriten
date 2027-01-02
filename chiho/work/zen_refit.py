@@ -75,19 +75,19 @@ def calibs(s,p,q,fitm):
 def band(x,y,edges,nm):
     b=np.digitize(x,edges); print('   '+nm+'：'+' ｜ '.join(f'見込み{x[b==i].mean()*100:.1f}%→実際{y[b==i].mean()*100:.1f}%（{(b==i).sum():,}）' for i in range(len(edges)+1) if (b==i).sum()>=50))
 HM=['h_V1','mg_V1']; cc=lambda k,*n:[f'p1_{k}',f'p3_{k}']+HM+[f'p{i}_{x}' for x in n for i in '13']
-# 形：（値の名前の頭, 置く物の名前の尾, 要る見込み, 5場の列, 外の場の列, 朝に使う部分（5場・外の場））。木＝LD2、NN＝NN1、昔＝LD3b・NN2（5場は NN が昔の分も学ぶ、外の場は順の木が昔の分も学ぶ）
+# 形：（値の名前の頭, 置く物の名前の尾, 要る見込み, 5場の列, 外の場の列, 朝に使う部分（5場・外の場）[, NN の値の名前]）。木＝LD2、NN＝NN1、昔＝LD3b・NN2（5場は NN が昔の分も学ぶ、外の場は順の木が昔の分も学ぶ）
 KATA={'木':('','',(),cc('V1'),cc('V1'),None,None),
       'NN':('NN・','_nn',(('nk_nn1_pred','NN'),),cc('V1','NN'),cc('V1','NN'),{'順':'ki','NN':'nn'},{'順':'ki','NN':'nn'}),
       '昔':('昔・','_old',(('nk_nn1_pred','NN'),('nk_nn2_pred','NNo'),('nk_ld3_pred','V6b')),cc('V1','NNo'),cc('V6b','NN'),{'順':'ki','NN':'nn_old'},{'順':'ki_old','NN':'nn'})}
 if __name__=='__main__':
-    wr='write' in sys.argv; A=E.A0; kata=next((k for k in KATA if k in sys.argv),'木'); pre,sfx,need,c5,cx,f5,fx=KATA[kata]; print('形',kata)
-    for f,c in need: B_=E.rd(f); B_['馬番']=num(B_['馬番']); A=A.merge(B_[E.K+['馬番',f'p1_{c}',f'p3_{c}']],on=E.K+['馬番'],how='inner')
+    wr='write' in sys.argv; A=E.A0; kata=next((k for k in KATA if k in sys.argv),'木'); pre,sfx,need,c5,cx,f5,fx=KATA[kata][:7]; ks=(KATA[kata]+(('NN','名前のNN'),))[7]; print('形',kata)
+    for f,c in need: B_=E.rd(f); B_['馬番']=num(B_['馬番']); A=A.merge(B_[E.K+['馬番']+([f'p1_{c}',f'p3_{c}'] if isinstance(c,str) else list(c))],on=E.K+['馬番'],how='inner')
     COL=list(dict.fromkeys(c5+cx)); g=A.groupby(E.K); A=A[(g['勝'].transform('sum')>=1)&(g['3着内'].transform('sum')>=3)&(A['n']>=5)&(g['馬番'].transform('size')==A['n'])&A[COL].notna().all(axis=1).groupby([A[k] for k in E.K]).transform('all')]
     OUT={}
     for nm,sel,t2,co_ in (('値',A['まとまり']=='5',True,c5),('値（外の場）',A['まとまり']!='5',False,cx)):
         s=E.Set(A[sel]); c=[s.D[x].to_numpy(float) for x in co_]; al=np.ones(len(s.D),bool); p0=s.n1(c[0]); q0=s.n3(c[1]); pc=np.empty(len(al)); qc=np.empty(len(al))
-        for tr,te in (('A','B'),('B','A')): x,y,_=run(s,c,s.per==tr,None,t2); k=s.per==te; pc[k]=x[k]; qc[k]=y[k]
-        s.cmp(f'{nm}：あとの直しを全部掛けた形（期間の外で決めた値） と 順を学ぶモデルだけ',(pc,qc),(p0,q0)); p,q,V=run(s,c,al,None,t2); OUT[nm]=V; print('  全部の期間で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN','名前のNN') if k in V},V['3着内の帯の直し']['値']); x,y,_=run(s,c,al,V,t2); print('  決めた値を当て直して同じになるか',round(float(np.abs(x-p).max()),6),round(float(np.abs(y-q).max()),6))
+        for tr,te in (('A','B'),('B','A')): x,y,_=run(s,c,s.per==tr,None,t2,ks); k=s.per==te; pc[k]=x[k]; qc[k]=y[k]
+        s.cmp(f'{nm}：あとの直しを全部掛けた形（期間の外で決めた値） と 順を学ぶモデルだけ',(pc,qc),(p0,q0)); p,q,V=run(s,c,al,None,t2,ks); OUT[nm]=V; print('  全部の期間で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN','名前のNN') if k in V},V['3着内の帯の直し']['値']); x,y,_=run(s,c,al,V,t2,ks); print('  決めた値を当て直して同じになるか',round(float(np.abs(x-p).max()),6),round(float(np.abs(y-q).max()),6))
         if nm=='値': S5,P5,Q5,QC,PC=s,p,q,qc,pc
     s=S5; print('\n==== 連対・馬連・ワイドの直し（5場。2021〜23年で作って2024〜26年を見る） ===='); fa=s.per=='A'; ren,pair,wide,co,PR,WD,wq=calibs(s,PC,QC,fa); k=PR[:,0]==0
     band(np.interp(harv2(s,PC),ren['見込み'],ren['直した見込み'])[~fa],(s.ch<=2)[~fa],[.05,.1,.2,.3,.4,.5,.6,.7,.8],'連対'); band(np.interp(PR[k,1],pair['見込み'],pair['直した見込み']),PR[k,2],[.05,.1,.15,.2,.3,.4],'馬連の組'); k=WD[:,0]==0; band(wq[k],WD[k,2],[.05,.1,.2,.3,.4,.5,.6],'ワイドの組'); print('   ワイドの係数（2021〜23年）',co)

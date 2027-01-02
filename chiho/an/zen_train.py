@@ -21,6 +21,8 @@ now = H['昔'] == 0; last = H.loc[now, '年月日'].max(); NF = json.load(open(f
 log(part, '学ぶ頭', len(H), '今の分', int(now.sum()), '最後の日', last, '場ごと', H.loc[now, '場'].str.strip().value_counts().to_dict()); rw = np.where(now, 1., .5) if old else None
 if kind == '木':
     zen.save(jsoft.fit(H, FS, ZF.CAT, wt=tuple(NF['重み']), params=NF['木'], log=log, rw=rw), out, 'soft')
+    w3 = NF.get('重み（3着内）')      # 3着内の元だけ、3着内に合う着の重みで別に学ぶ（検証計画 T3）
+    if w3: log('3着内用の重み', w3['値']); zen.save(jsoft.fit(H, FS, ZF.CAT, wt=tuple(w3['値']), own=bool(w3.get('止め方も')), params=NF['木'], log=log, rw=rw), out, 'soft3')
     for k, nm in (('3着内', 'top3'), ('着差', 'margin')) if not old else (): zen.save(ZM.fit(H, FT, ZF.CAT, k, log=log), out, nm)
 elif kind == 'NN':
     import zen_nn as NN

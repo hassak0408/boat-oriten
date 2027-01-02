@@ -102,12 +102,12 @@ def score(md, X, A, M, I, T):
     return s
 
 
-def predict(ms, X):
-    """1着の見込み（乱数ごとの平均）と、3着内の見込み（出口が1つなら1着の見込みから、2つなら2つ目の出口から）。X の行の順"""
+def predict(ms, X, both=False):
+    """1着の見込み（乱数ごとの平均）と、3着内の見込み（出口が1つなら1着の見込みから、2つなら2つ目の出口から）。both なら、1着の見込みから作った3着内も足して返す。X の行の順"""
     import jsoft
     idx, g = jsoft._sorted(X); st, sz = jsoft.groups(g); Z = X.loc[idx]; A, M = N1.prep(Z, ms[0]['P']); I = ids(Z, ms[0]['V']); T, _ = N1.races(Z)
-    S = [score(md, Z, A, M, I, T) for md in ms]; q = lambda j: (lambda p: p / np.repeat(np.add.reduceat(p, st), sz))(np.mean([jsoft.softmax_masked(s[:, j], np.ones(len(Z)), st, sz)[0] for s in S], axis=0)); p = q(0); p3 = jsoft.harville3(q(S[0].shape[1] - 1), st, sz)
-    return pd.Series(p, index=idx).reindex(X.index).values, pd.Series(p3, index=idx).reindex(X.index).values
+    S = [score(md, Z, A, M, I, T) for md in ms]; q = lambda j: (lambda p: p / np.repeat(np.add.reduceat(p, st), sz))(np.mean([jsoft.softmax_masked(s[:, j], np.ones(len(Z)), st, sz)[0] for s in S], axis=0)); p = q(0); out = [p, jsoft.harville3(q(S[0].shape[1] - 1), st, sz)] + ([jsoft.harville3(p, st, sz)] if both else [])
+    return tuple(pd.Series(v, index=idx).reindex(X.index).values for v in out)
 
 
 def save(ms, path):

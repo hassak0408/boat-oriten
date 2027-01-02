@@ -1,9 +1,9 @@
 """地方の全部の場で学んだモデル（検証計画 LD1・LD2・NN1・LD3b・NN2）を読んで、今日の馬の見込みを出す。学ぶのは zen_train.py（週1回。chiho-zen.yml）、置き場は非公開のリポジトリの枝 model。
-置き場の中は「部分」ごと（zen_train.py の PARTS。ki・ki_old・nn・nn_old …）：meta.json（材料の名前、場・馬場・天候・性の番号、学んだ最後の日）、soft_0〜2.txt.gz（1〜3着の順）、top3_0〜2.txt.gz（3着内を直接）、margin_0〜2.txt.gz（着差）、nn.npz（ニューラルネット）。
+置き場の中は「部分」ごと（zen_train.py の PARTS。ki・ki_old・nn・nn_old …）：meta.json（材料の名前、場・馬場・天候・性の番号、学んだ最後の日）、soft_0〜2.txt.gz（1〜3着の順）、soft3_0〜2.txt.gz（3着内用の重みで学んだ順）、top3_0〜2.txt.gz（3着内を直接）、margin_0〜2.txt.gz（着差）、nn.npz（ニューラルネット）。
 部分に分かれていない前の置き方（meta.json などが枝の頭にある）は、ki と nn として読む。"""
 import gzip, json, os, subprocess
 import numpy as np, pandas as pd
-FORM = {'順': 'ki', 'NN': 'nn'}      # どの部分を使うか（nar_fix.json の「形」。無ければこれ）。3着内を直接・着差の木は、いつも ki
+FORM = {'順': 'ki', 'NN': 'nn'}      # どの部分を使うか（nar_fix.json の「形」。無ければこれ）。順3＝3着内の元だけ別の重みで学んだ順の木（検証計画 T3）、名前＝名前も覚えるニューラルネット（NN3）。3着内を直接・着差の木は、いつも ki
 
 
 def save(ms, out, kind):
@@ -25,7 +25,7 @@ def where(path, part):
     return path if part in ('ki', 'nn') and os.path.exists(f'{path}/meta.json') and (part == 'ki' or os.path.exists(f'{path}/nn.npz')) else None
 
 
-def has(path, form): return all(where(path, p) for p in form.values())
+def has(path, form): return all(where(path, p) and (k != '順3' or os.path.exists(f'{where(path, p)}/soft3_0.txt.gz')) for k, p in form.items())
 
 
 def _meta(path, part, TE, today):
@@ -54,7 +54,8 @@ def predict(path, TE, today, form=None):
     mk, X = _meta(path, 'ki', TE, today); d = where(path, 'ki'); out = dict(p3=np.mean([b.predict(X[mk['3着内']]) for b in _trees(d, 'top3', mk['乱数'])], axis=0), mg=np.mean([b.predict(X[mk['3着内']]) for b in _trees(d, 'margin', mk['乱数'])], axis=0)); days = {'ki': mk['学んだ最後の日']}
     for k, p in form.items():
         m, B = (mk, X) if p == 'ki' else _meta(path, p, TE, today); d = where(path, p); days[p] = m['学んだ最後の日']
-        if k == '順': out['p1'], out['p3順'] = jsoft.predict(_trees(d, 'soft', m['乱数']), B, m['順'])
+        if k == '順': out['p1'], q = jsoft.predict(_trees(d, 'soft', m['乱数']), B, m['順']); out.setdefault('p3順', q)
+        elif k == '順3': out['p3順'] = jsoft.predict(_trees(d, 'soft3', m['乱数']), B, m['順'])[1]
         elif k == 'NN': import zen_nn; out['nn1'], out['nn3'] = zen_nn.predict(zen_nn.load(f'{d}/nn.npz'), B)
         elif k == '名前': import zen_nn3; out['na1'], out['na3'] = zen_nn3.predict(zen_nn3.load(f'{d}/nn.npz'), B)
         else: raise RuntimeError(f'知らない形 {k}')
