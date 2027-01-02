@@ -8,7 +8,7 @@ try: import jax      # noqa: F401
 except ImportError: subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'jax'], check=True)
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'jra'))
 import zen, zen_feat as ZF, zen_nn3 as N3, zen_nn4 as N4, cj_feat as CJ, seq_runs as SR
-B = dict(N4.BEST); BIG = dict(rh=(192, 128), ents=(), ewd=None); SETS = {1: {'NA': None, '走': B}, 2: {'走無大': {**B, **BIG}, '走無大20': {**B, **BIG, 'K': 20}}, 3: {'走大': {**B, 'rh': (192, 128)}, '走無大地': {**B, **BIG, '地': 1}}}
+B = dict(N3.BEST, K=10, rh=(96, 64), rdrop=.1); BIG = dict(rh=(192, 128), ents=(), ewd=None); SETS = {1: {'NA': None, '走': B}, 2: {'走無大': {**B, **BIG}, '走無大20': {**B, **BIG, 'K': 20}}, 3: {'走大': {**B, 'rh': (192, 128)}, '走無大地': {**B, **BIG, '地': 1}}}
 store, k = sys.argv[1], int(sys.argv[2]); t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:5.0f}秒]', *a, flush=True); old = os.environ.get('CHIHO_OLD') or '/tmp/old'
 if not os.path.exists(f'{old}/race'): zen.fetch(store, old, 'old')
 H, F, codes, CATS = ZF.build_all(store, tempfile.mkdtemp(), log=log, last='20201231', old=old); F = F['順']; H = H[(H['年'] >= 2012) & (H['年'] <= 2020)].reset_index(drop=True); roots = [old, f'{store}/data_all']; log('年', sorted(H['年'].unique().tolist()), '頭', len(H), '名前の付かない行', N3.add_names(H, roots)); CJ.add(H, f'{store}/jra/data', [f'{store}/data_all'], log=log); F = F + CJ.NAMES

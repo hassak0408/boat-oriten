@@ -7,7 +7,7 @@
 import numpy as np, pandas as pd
 import zen_nn as N1, zen_nn3 as N3
 NEXT = ['指数1', '初角率1', '上り順率1', '終角率1', '上げ1', '後着率1', '後指数差1', '前人気率']; COND = ['距離', '賞金', 'クラス', '格', 'n', '馬番率', '負担重量', '騎勝率', 'E馬', 'E馬平均差', '齢']; NP = 24
-BEST = dict(N3.BEST, K=10, rh=(96, 64), rdrop=.1)
+BEST = dict(N3.BEST, ents=(), ewd=None, K=10, rh=(192, 128), rdrop=.1)      # 名前なし・読む部分を大きく（中央の2020年でいちばん良かった作り。地方の2020年の下見（nk_sq1.py）で別の物が選ばれたら替える）
 
 
 def runs(H, horse, K=10):
