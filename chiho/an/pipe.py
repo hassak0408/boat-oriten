@@ -181,18 +181,22 @@ FE3P0 = list(FE3P)      # 型の f は今の材料のまま（★ などのし�
 FE3P = FE3P + RTF       # 順を学ぶモデルにだけ、ローテーションと馬場の材料を足す（RT1。RTF が空なら今のまま）
 BIG = dict(max_leaf_nodes=63, min_samples_leaf=200, learning_rate=0.05, max_iter=2000, l2_regularization=1.0, n_iter_no_change=30)
 SMALL = dict(max_leaf_nodes=15, min_samples_leaf=1500, learning_rate=0.05, max_iter=500)
-# 地方の全部の場（14場）で週1回学んだモデル（検証計画 LD2）。使えるときは、3着内・順・着差のモデルを毎朝学ぶ代わりに、それで見込みを出す（値は nar_fix.json の「全部の場で学ぶ」の「値」に替える）。使えないときは今の形
+# 地方の全部の場（14場）で週1回学んだモデル（検証計画 LD2・NN1・LD3b・NN2）。使えるときは、3着内・順・着差のモデルを毎朝学ぶ代わりに、それで見込みを出す（値は nar_fix.json の「全部の場で学ぶ」の物に替える）。
+# 形は「使う形」の順に試す（昔＝2006〜2016年のレースも学ぶ、NN＝ニューラルネット入り、木＝木だけ）。どれも使えないときは、その場のまとまりだけで毎朝学ぶ形に戻る
 _zen = None; _ZN = NFIX.get('全部の場で学ぶ') or {}
 if SOFT and _ZN.get('値') and (_ZN.get('使う') or os.environ.get('CHIHO_ZEN') == '1') and os.environ.get('CHIHO_ZEN') != '0':
     try:
         import zen
         _mp = os.environ.get('CHIHO_MODEL') or '/tmp/zen_model'
-        if not os.path.exists(f'{_mp}/meta.json'): zen.fetch(os.environ.get('CHIHO_STORE') or store, _mp)
-        _zen, _zm0 = zen.predict(_mp, TE, today)
-        _vk = '値' if TE['競馬場'].astype(str).str.strip().isin(['盛岡', '水沢', '園田', '姫路', '笠松']).all() or not _ZN.get('値（外の場）') else '値（外の場）'
-        if 'nn1' in _zen and _ZN.get('NN・' + _vk) and (_ZN.get('NNを使う') or os.environ.get('CHIHO_NN') == '1') and os.environ.get('CHIHO_NN') != '0': _vk = 'NN・' + _vk      # ニューラルネットも混ぜる形（検証計画 NN1）
-        NFIX = {**NFIX, **_ZN[_vk]}
-        log('全部の場で学んだモデルを使う', _zm0, '／直しは', _vk)
+        if not zen.where(_mp, 'ki'): zen.fetch(os.environ.get('CHIHO_STORE') or store, _mp)
+        _v0 = '値' if TE['競馬場'].astype(str).str.strip().isin(['盛岡', '水沢', '園田', '姫路', '笠松']).all() or not _ZN.get('値（外の場）') else '値（外の場）'
+        for _kt in (os.environ['CHIHO_KATA'].split(',') if os.environ.get('CHIHO_KATA') else _ZN.get('使う形') or ['NN', '木']):
+            _vk = {'木': ''}.get(_kt, _kt + '・') + _v0; _fm = {'木': {'順': 'ki', 'NN': None}, 'NN': {'順': 'ki', 'NN': 'nn'}}.get(_kt) or (_ZN.get('形') or {}).get(_vk)
+            if not _ZN.get(_vk) or not _fm: continue
+            try: _zen, _zm0 = zen.predict(_mp, TE, today, _fm)
+            except Exception as _e: log('この形は使えない（次の形を試す）', _vk, repr(_e)[:300]); continue
+            NFIX = {**NFIX, **_ZN[_vk]}; log('全部の場で学んだモデルを使う', _zm0, '／直しは', _vk); break
+        if _zen is None: raise RuntimeError('使える形が無い')
     except Exception as _e:
         _zen = None; log('全部の場で学んだモデルは使えない（今の形で作る）', repr(_e)[:300])
 for tgt, col, FE, P, rows, seeds in (((('3着内', 'p3', FE3, BIG, TRN, (0, 1, 2) if SOFT else (0,)),) if _zen is None else ()) + ((('勝', 'p1', FE3, BIG, TRN, (0,)),) if not SOFT else ()) +
@@ -225,13 +229,15 @@ if SOFT:      # 1着 ∝ 順を学ぶモデルの1着^a × HGBの3着内^b、3�
     _mm = (TE['mg'] - TE['mg'].groupby(_gk).transform('mean')) if _MG else 0.0      # 見込みの着差−レースの平均
     _s = NFIX['a'] * np.log(TE['p1'].clip(1e-6)) + NFIX['b'] * np.log(TE['p3'].clip(1e-6)) - _MG.get('e', 0.0) * _mm; _nn = (NFIX.get('NN') or {}) if 'nn1' in TE else {}
     if _nn: _s = _s + _nn['g'] * np.log(TE['nn1'].clip(1e-6))      # ニューラルネットの1着（検証計画 NN1）
+    _na = (NFIX.get('名前のNN') or {}) if 'na1' in TE else {}
+    if _na: _s = _s + _na['g'] * np.log(TE['na1'].clip(1e-6))      # 名前も覚えるニューラルネット（検証計画 NN3）
     _s = _s - _s.groupby(_gk).transform('max')
     TE['p1'] = np.exp(_s); TE['p1'] = TE['p1'] / TE['p1'].groupby(_gk).transform('sum')
     _q = (TE['p3順'] * np.minimum(3, TE['n']) / TE['p3順'].groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     _b = pd.Series(np.where((TE['五場走数'] == 0) & (not NFIX.get('初めての馬も順')), TE['p3'], _q), index=TE.index); _b = (_b * np.minimum(3, TE['n']) / _b.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     _e = _b ** NFIX['c'] * np.exp(-_MG.get('f', 0.0) * _mm)
-    if _nn:      # ニューラルネットの3着内
-        _q = (TE['nn3'] * np.minimum(3, TE['n']) / TE['nn3'].groupby(_gk).transform('sum')).clip(1e-4, 0.97); _q = (_q * np.minimum(3, TE['n']) / _q.groupby(_gk).transform('sum')).clip(1e-4, 0.97); _e = _e * _q ** _nn['k']
+    for _c, _d in (('nn3', _nn), ('na3', _na)):      # ニューラルネットの3着内
+        if _d: _q = (TE[_c] * np.minimum(3, TE['n']) / TE[_c].groupby(_gk).transform('sum')).clip(1e-4, 0.97); _q = (_q * np.minimum(3, TE['n']) / _q.groupby(_gk).transform('sum')).clip(1e-4, 0.97); _e = _e * _q ** _d['k']
     TE['p3'] = (_e * np.minimum(3, TE['n']) / _e.groupby(_gk).transform('sum')).clip(1e-4, 0.97)
     # 枠の付け直し（検証計画 W1）：場×枠の群（内1〜2枠・中3〜6枠・外7〜8枠）ごとの値を1着の見込みに掛けて、足して1に直す。3着内は直さない。5場のほかの場は1のまま
     _wf = NFIX.get('枠の付け直し', {}).get('1着')
@@ -354,7 +360,7 @@ TE['順位'] = TE.groupby(KEY)['p3'].rank(ascending=False, method='first').astyp
 TE['勝ちきり度'] = TE['p1'] / TE['p3']
 # 連対（2着内）の見込み：1着の見込みからハービル（その馬が1着、またはほかの馬が1着のあとで2着）、rentai_calib.json で直す（検証計画 R1）
 def _calf(nm):      # 直しの表。全部の場で学んだモデルの時は、それ用の物（名前に _zen が付く）があれば使う
-    d = os.path.dirname(os.path.abspath(__file__)); z = os.path.join(d, nm.replace('.json', '_zen_nn.json' if NFIX.get('NN') else '_zen.json'))
+    d = os.path.dirname(os.path.abspath(__file__)); z = os.path.join(d, nm.replace('.json', (NFIX.get('表') or ('_zen_nn' if NFIX.get('NN') else '_zen')) + '.json'))
     return z if _zen is not None and os.path.exists(z) else os.path.join(d, nm)
 
 

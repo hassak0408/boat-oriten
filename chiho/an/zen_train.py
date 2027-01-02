@@ -1,19 +1,32 @@
-"""地方の全部の場（帯広を除く14場）で学ぶ（検証計画 LD2。週1回の夜、chiho-zen.yml）。2017年から、いちばん新しい結果までの全部のレースで学び、学んだ物を OUT に置く（読むのは zen.py）。
-使い方：python chiho/an/zen_train.py STORE OUT [学ぶ最後の日YYYYMMDD（確かめで過去の形を作る時だけ）]"""
-import os, sys, json, tempfile, time, datetime as dt
+"""地方の全部の場（帯広を除く14場）で学ぶ（検証計画 LD2・NN1・LD3b・NN2）。週1回、chiho-zen.yml が「部分」ごとに並べて動かす。2017年から、いちばん新しい結果までの全部のレースで学び、学んだ物を OUT/部分 に置く（読むのは zen.py）。
+部分（PARTS）：ki＝木（1〜3着の順・3着内・着差）、ki_old＝順の木（昔の分 2006〜2016年も重み半分で学ぶ。外の場用）、nn＝ニューラルネット（外の場用）、nn_old＝ニューラルネット（昔の分も重み半分。5場用）、
+  na・na_old＝名前も覚えるニューラルネット（検証計画 NN3。入れると決めた時だけ）
+使い方：python chiho/an/zen_train.py STORE OUT 部分 [学ぶ最後の日YYYYMMDD（確かめで過去の形を作る時だけ）]"""
+import os, sys, json, subprocess, tempfile, time, datetime as dt
+import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.path.insert(0, os.path.join(HERE, '..', 'jra'))
 import zen, zen_feat as ZF, zen_model as ZM, jsoft
-store, out = sys.argv[1], sys.argv[2]; end = sys.argv[3] if len(sys.argv) > 3 else ''; t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:5.0f}秒]', *a, flush=True)
-H, F, codes, CATS = ZF.build_all(store, tempfile.mkdtemp(), log=log)
+PARTS = {'ki': ('木', 0), 'ki_old': ('木', 1), 'nn': ('NN', 0), 'nn_old': ('NN', 1), 'na': ('名前', 0), 'na_old': ('名前', 1)}
+store, out, part = sys.argv[1:4]; end = sys.argv[4] if len(sys.argv) > 4 else ''; kind, old = PARTS[part]; out = f'{out}/{part}'; t0 = time.time(); log = lambda *a: print(f'[{time.time() - t0:5.0f}秒]', *a, flush=True); od = None
+if kind != '木': import jax      # noqa: F401  無ければ、材料を作る前に止める
+if old:      # 昔の分（枝 old。非公開の置き場）
+    od = os.environ.get('CHIHO_OLD') or '/tmp/old'
+    if not os.path.exists(f'{od}/race'): zen.fetch(store, od, 'old')
+H, F, codes, CATS = ZF.build_all(store, tempfile.mkdtemp(), log=log, old=od)
+if old:
+    oy = sorted(H.loc[H['昔'] == 1, '年'].unique().tolist()); log('昔の分の年', oy, '頭', int((H['昔'] == 1).sum()))
+    if oy[0] > 2006 or len(oy) < 11: raise SystemExit('昔のデータがそろっていない（2006〜2016年が要る）')
 if end: H = H[H['年月日'] <= end].reset_index(drop=True)
-NF = json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8')); use = lambda k: [c for c in F[k] if H[c].nunique(dropna=True) >= 2]; os.makedirs(out, exist_ok=True)
-log('学ぶ頭', len(H), '最後の日', H['年月日'].max(), '場ごと', H['場'].str.strip().value_counts().to_dict())
-FS, FT = use('順'), use('3着内'); ms = jsoft.fit(H, FS, ZF.CAT, wt=tuple(NF['重み']), params=NF['木'], log=log); zen.save(ms, out, 'soft')
-for k, nm in (('3着内', 'top3'), ('着差', 'margin')): zen.save(ZM.fit(H, FT, ZF.CAT, k, log=log), out, nm)
-try:      # ニューラルネット（検証計画 NN1）。jax が無い・学べない時は、木のモデルだけで置く（朝は木だけの値で作る）
+now = H['昔'] == 0; last = H.loc[now, '年月日'].max(); NF = json.load(open(f'{HERE}/nar_fix.json', encoding='utf-8')); use = lambda k: [c for c in F[k] if H[c].nunique(dropna=True) >= 2]; FS, FT = use('順'), use('3着内'); os.makedirs(out, exist_ok=True)
+log(part, '学ぶ頭', len(H), '今の分', int(now.sum()), '最後の日', last, '場ごと', H.loc[now, '場'].str.strip().value_counts().to_dict()); rw = np.where(now, 1., .5) if old else None
+if kind == '木':
+    zen.save(jsoft.fit(H, FS, ZF.CAT, wt=tuple(NF['重み']), params=NF['木'], log=log, rw=rw), out, 'soft')
+    for k, nm in (('3着内', 'top3'), ('着差', 'margin')) if not old else (): zen.save(ZM.fit(H, FT, ZF.CAT, k, log=log), out, nm)
+elif kind == 'NN':
     import zen_nn as NN
-    import jax      # noqa: F401
-    NN.save(NN.fit(H, FS, seeds=(0, 1, 2), log=log, **NN.BEST), f'{out}/nn.npz')
-except Exception as e: log('NN は学べなかった（木だけで置く）', repr(e)[:300])
-json.dump({'順': FS, '3着内': FT, '番号': codes, '番号の元': CATS, '乱数': 3, '学んだ最後の日': H['年月日'].max(), '頭': len(H), '作った時刻': dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')}, open(f'{out}/meta.json', 'w', encoding='utf-8'), ensure_ascii=False)
-log('できた', {f: f'{os.path.getsize(f"{out}/{f}") / 1e6:.1f}MB' for f in sorted(os.listdir(out))})
+    NN.save(NN.fit(H, FS, seeds=(0, 1, 2), log=log, rw=rw, **NN.BEST), f'{out}/nn.npz')
+else:
+    import zen_nn3 as N3
+    log('名前の付かない行', N3.add_names(H, ([od] if old else []) + [f'{store}/data_all'])); N3.save(N3.fit(H, FS, seeds=(0, 1, 2), log=log, rw=rw, **N3.BEST), f'{out}/nn.npz')
+json.dump({'部分': part, '順': FS, '3着内': FT, '番号': codes, '番号の元': CATS, '乱数': 3, '学んだ最後の日': last, '頭': int(now.sum()), '昔の頭': int((~now).sum()), '作った時刻': dt.datetime.now(dt.timezone(dt.timedelta(hours=9))).strftime('%Y-%m-%d %H:%M')}, open(f'{out}/meta.json', 'w', encoding='utf-8'), ensure_ascii=False)
+log('できた', part, {f: f'{os.path.getsize(f"{out}/{f}") / 1e6:.1f}MB' for f in sorted(os.listdir(out))})

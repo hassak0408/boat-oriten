@@ -7,7 +7,7 @@ def cross(s,cols,t2,show=''):
     c=[s.D[x].to_numpy(float) for x in cols]; p=np.empty(len(s.D)); q=np.empty(len(s.D))
     for tr,te in (('A','B'),('B','A')):
         x,y,V=R.run(s,c,s.per==tr,None,t2); k=s.per==te; p[k]=x[k]; q[k]=y[k]
-        if show: print('  ',show,tr,'で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN') if k in V})
+        if show: print('  ',show,tr,'で決めた値',{k:V[k] for k in ('a','b','c','着差のモデル','NN','名前のNN') if k in V})
     return p,q
 if __name__=='__main__':
     O={}

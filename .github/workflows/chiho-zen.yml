@@ -1,6 +1,6 @@
-# 地方の全部の場（帯広を除く14場）で、週1回 AI に学ばせる（検証計画 LD2）。学んだ物は非公開のリポジトリ hassak0408/chiho-keiba の枝 model に置く（毎回1つの記録に置きかえる。main は太らせない）。
-#   朝の一覧（chiho-pick・chiho-extra の pipe.py）は、ここで学んだ物を読んで見込みを出す。学びに失敗した週は、前の週の物がそのまま使われる。
-#   ここの記録（ログ）に出すのは、まとめの数字だけ。
+# 地方の全部の場（帯広を除く14場）で、週1回 AI に学ばせる（検証計画 LD2・NN1・LD3b・NN2）。学んだ物は非公開のリポジトリ hassak0408/chiho-keiba の枝 model に置く（毎回1つの記録に置きかえる。main は太らせない）。
+#   「部分」ごとに並べて学び（zen_train.py の PARTS。部分ごとの枝 model_part_◯ に仮置き）、全部そろった時だけ1つにまとめて枝 model に置く。1つでも失敗した週は、前の週の物がそのまま使われる。
+#   朝の一覧（chiho-pick・chiho-extra の pipe.py）は、ここで学んだ物を読んで見込みを出す。ここの記録（ログ）に出すのは、まとめの数字だけ。
 #   動かすのは chiho-wake（月曜の朝 6:30）。予約（cron）は、このリポジトリでは何時間も遅れるので使わない。
 name: chiho-zen
 on:
@@ -19,19 +19,44 @@ permissions:
 concurrency:
   group: chiho-zen-${{ inputs.branch || 'model' }}
   cancel-in-progress: false
+env:
+  BR: ${{ inputs.branch || 'model' }}
+  END: ${{ inputs.end }}
+  PARTS: ki ki_old nn nn_old
 jobs:
-  train:
+  plan:      # どの部分も同じデータで学ぶように、置き場の今の番号を先に決める
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.s.outputs.sha }}
+    steps:
+      - id: s
+        env:
+          GH_TOKEN: ${{ secrets.CHIHO_TOKEN }}
+        run: |
+          if ! [[ "$BR" =~ ^model(_test)?$ ]]; then echo "枝の名前が違う"; exit 1; fi
+          if ! [[ "$END" =~ ^[0-9]*$ ]]; then echo "日付が違う"; exit 1; fi
+          for i in 1 2 3; do sha=$(gh api repos/hassak0408/chiho-keiba/commits/main -q .sha) && break; sleep 10; done
+          if ! [[ "$sha" =~ ^[0-9a-f]{40}$ ]]; then echo "置き場の今の番号が分からない"; exit 1; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+  train:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [ki, ki_old, nn, nn_old]
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           fetch-depth: 1
       - uses: actions/checkout@v4
         with:
           repository: hassak0408/chiho-keiba
           token: ${{ secrets.CHIHO_TOKEN }}
+          ref: ${{ needs.plan.outputs.sha }}
           path: store
           fetch-depth: 1
       - uses: actions/setup-python@v5
@@ -40,20 +65,52 @@ jobs:
       - run: pip install requests pandas scikit-learn scipy lightgbm jax
       - name: 学ぶ
         env:
-          END: ${{ inputs.end }}
-        run: |
-          if ! [[ "$END" =~ ^[0-9]*$ ]]; then echo "日付が違う"; exit 1; fi
-          python chiho/an/zen_train.py store /tmp/zen $END
-      - name: 置く
+          PART: ${{ matrix.part }}
+        run: python chiho/an/zen_train.py store /tmp/zen "$PART" $END
+      - name: 仮置き
         working-directory: store
         env:
-          BR: ${{ inputs.branch || 'model' }}
+          PART: ${{ matrix.part }}
         run: |
-          if ! [[ "$BR" =~ ^model(_test)?$ ]]; then echo "枝の名前が違う"; exit 1; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           export GIT_INDEX_FILE=/tmp/zen.idx
           git --work-tree=/tmp/zen add -A
-          T=$(git write-tree); C=$(git commit-tree "$T" -m "地方の全部の場で学んだモデル $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')")
-          for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/$BR"; then exit 0; fi; sleep 10; done
+          T=$(git write-tree); C=$(git commit-tree "$T" -m "学んだ物の仮置き $PART")
+          for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/${BR}_part_$PART"; then exit 0; fi; sleep 10; done
           echo "置けなかった"; exit 1
+  oku:      # 全部の部分が終わった時だけ動く
+    needs: [plan, train]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: hassak0408/chiho-keiba
+          token: ${{ secrets.CHIHO_TOKEN }}
+          ref: ${{ needs.plan.outputs.sha }}
+          path: store
+          fetch-depth: 1
+      - name: まとめて置く
+        working-directory: store
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          export GIT_INDEX_FILE=/tmp/zen.idx
+          git read-tree --empty; mkdir -p /tmp/meta
+          for p in $PARTS; do
+            git fetch -q --depth 1 origin "${BR}_part_$p"
+            git read-tree --prefix="$p/" "FETCH_HEAD:$p"
+            git show "FETCH_HEAD:$p/meta.json" > "/tmp/meta/$p.json"
+          done
+          python3 - $PARTS <<'PY'
+          import json, sys
+          M = {p: json.load(open(f'/tmp/meta/{p}.json', encoding='utf-8')) for p in sys.argv[1:]}
+          for p, m in M.items(): print(p, '最後の日', m['学んだ最後の日'], '頭', m['頭'], '昔の頭', m['昔の頭'], '材料', len(m['順']), '作った時刻', m['作った時刻'])
+          if len({(m['学んだ最後の日'], m['頭']) for m in M.values()}) != 1: raise SystemExit('部分ごとに、学んだデータが違う')
+          if any(m['部分'] != p or (p.endswith('_old') and m['昔の頭'] < 1400000) for p, m in M.items()): raise SystemExit('部分の中身が合わない')
+          PY
+          T=$(git write-tree); C=$(git commit-tree "$T" -m "地方の全部の場で学んだモデル $(TZ=Asia/Tokyo date '+%Y-%m-%d %H:%M')")
+          for i in 1 2 3; do if git push -q -f origin "$C:refs/heads/$BR"; then ok=1; break; fi; sleep 10; done
+          if [ -z "$ok" ]; then echo "置けなかった"; exit 1; fi
+          for p in $PARTS; do git push -q origin --delete "${BR}_part_$p" || true; done

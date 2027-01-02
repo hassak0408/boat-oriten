@@ -101,3 +101,23 @@ def predict(ms, X):
     idx, g = jsoft._sorted(X); st, sz = jsoft.groups(g); Z = X.loc[idx]; A, M = N1.prep(Z, ms[0]['P']); I = ids(Z, ms[0]['V']); T, _ = N1.races(Z)
     p = np.mean([jsoft.softmax_masked(score(md, Z, A, M, I, T), np.ones(len(Z)), st, sz)[0] for md in ms], axis=0); p = p / np.repeat(np.add.reduceat(p, st), sz); p3 = jsoft.harville3(p, st, sz)
     return pd.Series(p, index=idx).reindex(X.index).values, pd.Series(p3, index=idx).reindex(X.index).values
+
+
+def save(ms, path):
+    """重み・材料の直し方・名前の番号を1つの npz に置く（見込みを出す時は numpy だけで読める。名前が入るので、置き場は非公開の方だけ）"""
+    import json
+    P = ms[0]['P']; d = {'miss': P['miss']}; ks = []
+    for i, (u, z) in enumerate(P['Q']): d[f'u{i}'] = u; d[f'z{i}'] = z
+    for k, m in enumerate(ms):
+        for n, v in m['p'].items():
+            for j, x in enumerate(v if isinstance(v, (tuple, list)) else (v,)): d[f'a{len(ks)}'] = np.asarray(x, np.float32); ks.append([k, n, j if isinstance(v, (tuple, list)) else -1])
+    d['meta'] = np.array(json.dumps({'num': P['num'], 'cat': P['cat'], '乱数': len(ms), 'cfg': ms[0]['cfg'], 'V': {e: list(v) for e, v in ms[0]['V'].items()}, '鍵': ks}, ensure_ascii=False)); np.savez_compressed(path, **d)
+
+
+def load(path):
+    import json
+    d = np.load(path, allow_pickle=False); m = json.loads(str(d['meta'])); P = dict(num=m['num'], cat=m['cat'], miss=d['miss'], Q=[(d[f'u{i}'], d[f'z{i}']) for i in range(len(m['num']))]); V = {e: {k: i + 1 for i, k in enumerate(v)} for e, v in m['V'].items()}; ps = [{} for _ in range(m['乱数'])]
+    for i, (k, n, j) in enumerate(m['鍵']):
+        if j < 0: ps[k][n] = d[f'a{i}']
+        else: ps[k].setdefault(n, []).append(d[f'a{i}'])
+    return [dict(P=P, V=V, cfg=m['cfg'], p=p) for p in ps]
