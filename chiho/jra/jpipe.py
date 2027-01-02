@@ -10,6 +10,7 @@ STORE/data/picks/日付_jra.json と 日付_jra.txt に置く。
   1着と3着内は、芝ダ×枠の群（芝は開催1〜2日目か・外回り・直線も）ごとの値を掛けて直す（検証計画 W1。値は jra_fix.json の「枠の付け直し」）。
   （騎手・厩舎の単勝の回収も使わない＝馬の走りと成績だけの「純粋な評価」。前走の不利（注記の出遅れ・疾病など）は使う。検証計画「一覧の評価を『正しい評価』に替える」）。馬体重も使わない。
   前走までのラップ（L3）と1頭ごとの推定上り（U1。STORE/jra/ses、ped.py が毎朝足す）も使う。
+  jra_fix.json の「ニューラルネット」の「使う」が true なら、ニューラルネットの見込みを掛け、3着内の元の木を3着内用の着の重みで学んだ物に替える（検証計画 JN1。jnn.py。jax が無い・途中で失敗した時は、木だけの形に戻る）。
 - 障害のレースは出さない。朝は馬場・天候が分からないので「良」「晴」とする。
 使い方：python chiho/jra/jpipe.py STORE [日付YYYYMMDD]"""
 import os, sys, gc, json, time, datetime as dt, numpy as np, pandas as pd
@@ -45,7 +46,13 @@ log('今日', today, 'レース', C.groupby(['場', 'R']).ngroups, '頭', len(C)
 
 _fx0 = f'{HERE}/jra_fix.json'; _FX0 = json.load(open(_fx0, encoding='utf-8')) if os.path.exists(_fx0) else {}
 PED, REL, MG = bool(_FX0.get('血統')), bool(_FX0.get('レースの中での差')), (_FX0.get('着差のモデル') or {})      # 検証計画 P1・M6・mg3（2026-11-13）
+NN = _FX0.get('ニューラルネット') or {}; NNON = bool(NN) and (bool(NN.get('使う')) or os.environ.get('JRA_NN') == '1')      # 検証計画 JN1
+if NNON:
+    try:
+        import jax, jnn      # noqa: F401
+    except ImportError as e: log('jax が無いので、ニューラルネットは使わない', e); NNON = False
 H = jfeat.build(f'{store}/jra/data', card=C, verbose=False, ped=PED); log('材料', '血統のある行' if PED else '', round(float(H['父数'].notna().mean()), 3) if PED and '父数' in H else '')
+if NNON: H = jnn.names(H, f'{store}/jra'); log('名前の分かる今日の馬（父）', round(float((H.loc[H['予測'], '名父'] != '').mean()), 3))
 FE = [c for c in FEATS + EXTRA + PACE + TROUBLE + LAPF + UPF + (jfeat.PEDF if PED else []) if c not in MKT and c in H]       # EXTRA・PACE は2021〜2023年で選んだ（検証計画「中央：直してみること」その1・その2）。市場の材料は外す（K3）。ラップ（L3）と1頭ごとの推定上り（U1）を足す
 FES = [c for c in ['場c', '芝ダc', '距離', 'n', '馬番', '馬番率', '枠', '齢', '斤量', '走数', '間隔', '距離差', '芝ダ変更', '先頭率5', '先行率5', '終角率1',
                    '上げ1', '上げ3', '他の逃げ型', '先頭率5順', '過去3角順', '過去3角', '騎勝率', 'クラス'] if c in H]
@@ -62,7 +69,7 @@ if AIT:
     log('相手の材料', len(ADDF), '今日の馬で点数のある割合', round(float(H.loc[H['予測'], 'E馬'].notna().mean()), 3) if 'E馬' in H else '')
 ZF = _FX0.get('市場のずれ') or (_FX0.get('市場のずれ（試し）') if os.environ.get('PICKS_DIR') else None) or {}      # 検証計画「Z1の印」：しきいがあるときだけ型を出す（「試し」の値は jk_pipetest.py のときだけ）
 NEED = set(FE + FES + RELF + ADDF + ['齢', '間隔', '芝ダ変更', '距離差', '着率1', 'クラス差', '走数', '新馬'] + KEY + ['年', '予測', '合わない', '3着内', '勝', '着', '先頭', '先行', '初角', 'n', '馬番', '馬名', '走数', '新馬', '前不利発走', '前不利疾病', '差', '距離', '先頭率5', '前ペース比', '初角率1', '着率1', '発走不利5', '前走数']
-           + (['単勝オッズ'] if ZF else []))
+           + (['単勝オッズ'] if ZF else []) + (jnn.COLS if NNON else []))
 H = H[[c for c in H.columns if c in NEED]]; gc.collect()      # 使わない列を落としてメモリを空ける
 Y = int(today[:4])
 TRN = H[(H['年'] >= 2017) & (H['年'] <= Y - 1) & ~H['予測'] & (H['合わない'] == 0)]
@@ -97,13 +104,21 @@ if SOFT:      # 1着と3着内：レースの中で1〜3着の順を学ぶ（M4b
     if MG:      # 着差を学ぶモデル（mg3）：勝ち馬との着差（秒、1000mあたり）の見込み。3着内だけに使う
         import jk_rel
         TE['mg'] = jk_rel.margin_fit_predict(TRN, TE, F, [F.index(c) for c in CATF if c in F], BIG); log('モデル 着差', '見込みの着差の平均', round(float(TE['mg'].mean()), 3))
-
+NP = None
+if SOFT and NNON:      # ニューラルネットと3着内用の重みの木（JN1）。できたら、あとの直しの値も、この形で決めた物に替える
+    try:
+        NP = jnn.fit_predict(TRN, TE, F2, CATF, FIX1.get('木'), NN, log); assert all(np.isfinite(v).all() for x in NP.values() for v in x)
+        TE['p3順'] = NP['W'][1]; FIX = {**FIX, **NN['値']}; FIX1 = {**FIX1, **FIX['1着の付け直し']}; FIX3 = {**FIX3, **FIX['3着内の付け直し']}; MG = FIX['着差のモデル']; log('ニューラルネット', list(NP))
+    except Exception as e: NP = None; log('ニューラルネットが作れなかったので、木だけの形で出す', repr(e)[:300])
+SFX = NN['表'] if NP else ''
 TE['p3'] = (TE['p3'] * np.minimum(3, TE['n']) / TE.groupby(KEY)['p3'].transform('sum')).clip(1e-4, 0.97)
 TE['p1'] = TE['p1'] / TE.groupby(KEY)['p1'].transform('sum')
 grp = [TE[k] for k in KEY]
 if FIX1:      # 1着 ∝ exp(a×log 1着 + b×log HGBの3着内)（検証計画 M2a・M3・M4。3着内の見込みにも1着の手がかりがある）
     a, b = FIX1['a'], FIX1['b']
-    sc = a * np.log(TE['p1'].clip(1e-6)) + b * np.log(TE['p3'].clip(1e-6)); sc = sc - sc.groupby(grp).transform('max')
+    sc = a * np.log(TE['p1'].clip(1e-6)) + b * np.log(TE['p3'].clip(1e-6))
+    for k, w in (FIX1.get('NN') or {}).items() if NP else (): _v = pd.Series(NP[k][0], index=TE.index); sc = sc + w * np.log((_v / _v.groupby(grp).transform('sum')).clip(1e-6, 1))
+    sc = sc - sc.groupby(grp).transform('max')
     TE['p1'] = np.exp(sc)
 if '中央で初めて走る馬（新馬以外）に掛ける値' in FIX1:      # F1（そのやり方で作った値があるときだけ。M5 v2 で作り直して入れた）
     TE.loc[(TE['走数'] == 0) & (TE['新馬'] == 0), 'p1'] *= FIX1['中央で初めて走る馬（新馬以外）に掛ける値']
@@ -115,6 +130,10 @@ if FIX3:      # 3着内 ∝ 3着内^c（足して3。M4c なら順を学んだ�
         base = pd.Series(np.where((TE['走数'] == 0) & (TE['新馬'] == 0), TE['p3'], q), index=TE.index)
         base = (base * np.minimum(3, TE['n']) / base.groupby(grp).transform('sum')).clip(1e-4, 0.97)
     e = base ** FIX3['c']
+    for k, w in (FIX3.get('NN') or {}).items() if NP else ():
+        _v = pd.Series(NP[k][1], index=TE.index)
+        for _ in range(2): _v = (_v * np.minimum(3, TE['n']) / _v.groupby(grp).transform('sum')).clip(1e-4, 0.97)
+        e = e * _v ** w
     if SOFT and MG and 'mg' in TE: e = e * np.exp(-MG.get('f', 0.0) * (TE['mg'] - TE['mg'].groupby(grp).transform('mean')))
     TE['p3'] = (e * np.minimum(3, TE['n']) / e.groupby(grp).transform('sum')).clip(1e-4, 0.97)
 WFIX = FIX.get('枠の付け直し', {}) if SOFT else {}
@@ -174,7 +193,7 @@ TE['印'] = np.where(TE['走数'] == 0, np.where(TE['新馬'] == 1, '初出走',
 # 不利明け（検証計画 K2：前走で発走の不利・疾病のあった馬は、市場にも評価にも低く見られがち）。目印で、買い方の決まりではない
 TE['不利明け'] = ['・'.join(x for x in (('前走で出遅れなど' if a == 1 else ''), ('前走で疾病' if b == 1 else '')) if x)
                 for a, b in zip(TE['前不利発走'].fillna(0), TE['前不利疾病'].fillna(0))]
-cp = f'{HERE}/jra_pair_calib.json'
+cp = f'{HERE}/jra_pair_calib{SFX}.json'
 CAL = json.load(open(cp, encoding='utf-8')) if os.path.exists(cp) else None
 # 連対（2着内）の見込み（検証計画 R1中央・R1中央b）：馬連の組の見込み（B式、直す前）を、その馬の入る組について足し（足すと2）、
 # jra_rentai_calib.json（なめらかな直し）で直す。表が無いときは出さない（ページは「—」）
@@ -190,7 +209,7 @@ if RCAL:
 
 
 import jk_wide
-_wp = f'{HERE}/jra_wide_calib.json'
+_wp = f'{HERE}/jra_wide_calib{SFX}.json'
 WCAL = json.load(open(_wp, encoding='utf-8')) if os.path.exists(_wp) else None
 
 
@@ -206,7 +225,7 @@ def top_pairs(g, m=3):
 RC = C.drop_duplicates(['場', 'R']).set_index(['場', 'R'])
 wd = '月火水木金土日'[dt.datetime.strptime(today, '%Y%m%d').weekday()]
 out = {'日付': today, '作った時刻': dt.datetime.now(JST).strftime('%Y-%m-%d %H:%M'),
-       '評価': '純粋な評価（人気・オッズ・騎手と厩舎の単勝の回収を使わない。前走の不利の印・ラップ・推定上りを使う。3つのモデルの平均。' + ('レースの中で1〜3着の順を学ぶやり方' if SOFT else 'HGB') + '）', 'レース': []}
+       '評価': '純粋な評価（人気・オッズ・騎手と厩舎の単勝の回収を使わない。前走の不利の印・ラップ・推定上りを使う。3つのモデルの平均。' + ('レースの中で1〜3着の順を学ぶやり方' + ('とニューラルネット' if NP else '') if SOFT else 'HGB') + '）', **({'表': SFX} if SFX else {}), 'レース': []}
 lines = [f'中央競馬 来そうな馬（{int(today[4:6])}月{int(today[6:])}日・{wd}）',
          '数字は3着内に来る見込み（かっこは' + ('2着内＝連対と1着' if RCAL else '1着') + 'の見込み）。馬の走りと成績だけの評価で、人気・オッズは前走の分も見ていない。朝の出馬表で計算（馬体重・当日の馬場は入れていない）。',
          '見方：来る馬・勝つ馬は人気（オッズ）のほうがよく当たる。1番手が1番人気と同じなら信頼できる。違うときは1番人気を重く。',

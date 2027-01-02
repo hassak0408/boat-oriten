@@ -59,16 +59,16 @@ def after(s,p,q,m,V,fit,tn2):
 COL=['p1_V1','p3_V1','h_V1','mg_V1']
 def harv2(s,p): r=p/np.clip(1-p,1e-9,None); return np.clip(p+p*(s.gs(r)-r),0,1)
 def iso(x,y,grid,lo=0.,hi=1.): return np.interp(grid,grid,IsotonicRegression(out_of_bounds='clip',y_min=lo,y_max=hi).fit(x,y).predict(grid))
-def calibs(s,p,q,fitm):
+def calibs(s,p,q,fitm,l2=.7,l3=.75):
     """連対・馬連・ワイドの直しの表（作り方は前と同じ。fitm の行のレースで作る）"""
     y2=(s.ch<=2).astype(float); g=np.round(np.arange(0,1.0001,.01),2); ren={'見込み':g.tolist(),'直した見込み':np.round(iso(harv2(s,p)[fitm],y2[fitm],g,.001,.999),4).tolist()}
     st=np.r_[0,np.flatnonzero(np.diff(s.G))+1]; en=np.r_[st[1:],len(s.G)]; PR=[]; WD=[]; T3=[]
     for a,b in zip(st,en):
         x=p[a:b]/p[a:b].sum(); z=q[a:b]/q[a:b].sum(); iu=np.triu_indices(b-a,1); M=x[:,None]*z[None,:]/(1-z[:,None]); P=(M+M.T)[iu]; P=P/P.sum(); two=(s.ch[a:b]<=2); hit=(two[iu[0]]&two[iu[1]]); o=np.argsort(-P,kind='stable')[:10]; f=bool(fitm[a])
         if two.sum()>=2: PR.append(np.column_stack([np.full(len(o),f),P[o],hit[o],np.full(len(o),a)])); T3.append((f,P[o[:3]],hit[o[:3]].any()))
-        M=jk_wide.pairprob(x,.7,.75)[iu]; t=s.y3[a:b]>0; WD.append(np.column_stack([np.full(len(M),f),M,t[iu[0]]&t[iu[1]],q[a:b][iu[0]],q[a:b][iu[1]],np.full(len(M),a)]))
+        M=jk_wide.pairprob(x,l2,l3)[iu]; t=s.y3[a:b]>0; WD.append(np.column_stack([np.full(len(M),f),M,t[iu[0]]&t[iu[1]],q[a:b][iu[0]],q[a:b][iu[1]],np.full(len(M),a)]))
     PR=np.vstack(PR); WD=np.vstack(WD); k=PR[:,0]>0; gp=np.round(np.arange(0,.801,.005),3); mp=iso(PR[k,1],PR[k,2],gp); S3=np.array([(f,np.interp(v,gp,mp).sum(),h) for f,v,h in T3],float); g3=np.round(np.arange(0,1.501,.01),2); pair={'見込み':gp.tolist(),'直した見込み':np.round(mp,4).tolist(),'3組の和':g3.tolist(),'3組の和の直した見込み':np.round(iso(S3[S3[:,0]>0,1],S3[S3[:,0]>0,2],g3),4).tolist()}
-    k=WD[:,0]>0; gw=np.round(np.arange(0,1.0001,.005),3); mw=iso(WD[k,1],WD[k,2],gw); wide={'λ2':.7,'λ3':.75,'見込み':gw.tolist(),'直した見込み':np.round(mw,4).tolist()}
+    k=WD[:,0]>0; gw=np.round(np.arange(0,1.0001,.005),3); mw=iso(WD[k,1],WD[k,2],gw); wide={'λ2':l2,'λ3':l3,'見込み':gw.tolist(),'直した見込み':np.round(mw,4).tolist()}
     lg=lambda v:np.log(np.clip(v,1e-4,1-1e-4)/(1-np.clip(v,1e-4,1-1e-4))); v=np.interp(WD[:,1],gw,mw); la,lb=lg(WD[:,3]),lg(WD[:,4]); X=np.column_stack([lg(v),la+lb,np.abs(la-lb),np.ones(len(v))])
     def f(t): z=np.clip(1/(1+np.exp(-(X[k]@t))),1e-9,1-1e-9); y=WD[k,2]; return -(y*np.log(z)+(1-y)*np.log(1-z)).mean(),X[k].T@(z-y)/len(y)
     t=minimize(f,np.array([1.,0,0,0]),jac=True,method='L-BFGS-B').x; return ren,pair,wide,[round(float(x),4) for x in t],PR,WD,1/(1+np.exp(-(X@t)))
