@@ -31,6 +31,16 @@ R1C = dict(alpha=0.1429, beta=1.1026)
 num = lambda v: pd.to_numeric(v, errors='coerce'); L = lambda p: np.log(np.clip(p, 1e-4, 1 - 1e-4) / (1 - np.clip(p, 1e-4, 1 - 1e-4)))
 WCAL = {'地方': json.load(open(f'{HERE}/an/wide_calib.json', encoding='utf-8')), '中央': json.load(open(f'{HERE}/jra/jra_wide_calib.json', encoding='utf-8'))}
 rd = lambda p: pd.read_csv(p, dtype=str, keep_default_na=False)
+_WT = {}
+
+
+def wcal(day):
+    """地方のワイドの直しの表。その日の一覧を作った時の表（JSON の「表」。12/31 の全部の場で学ぶ形から、形ごとに作り直している）を使う。書いていない日は元の表（1/2 だけは「表」を書く前の一覧なので、学びの言葉で見分ける）"""
+    if day not in _WT:
+        f = f'{store}/data/picks/{day}.json'; O = json.load(open(f, encoding='utf-8')) if os.path.exists(f) else {}; t = O.get('表') or ('_zen_nn' if '全部の場' in (O.get('学び') or '') else ''); p = f'{HERE}/an/wide_calib{t}.json'; _WT[day] = json.load(open(p, encoding='utf-8')) if t and os.path.exists(p) else WCAL['地方']
+    return _WT[day]
+
+
 
 
 def nar_results():
@@ -361,10 +371,10 @@ for d in sorted(glob.glob(f'{store}/data/daily/2*')):
         k = (day, pl, int(rno)); r = PK['地方'].get(k); res = RES['地方'].get(k)
         if r is None or res is None or len(res['W']) != 3: continue
         hs = r['馬']; nums = [h['馬番'] for h in hs]; p1 = np.array([h.get('p1', max(h['一着'], 0.5) / 100) for h in hs], float); p1 = p1 / p1.sum()
-        M = jk_wide.pairprob(p1, WCAL['地方']['λ2'], WCAL['地方']['λ3']); pos = {int(x): i for i, x in enumerate(nums)}
+        C0 = wcal(day); M = jk_wide.pairprob(p1, C0['λ2'], C0['λ3']); pos = {int(x): i for i, x in enumerate(nums)}
         for a, b, o in zip(g['番号1'], g['番号2'], g['オッズ']):
             if a != a or b != b or o != o or o <= 0 or int(a) not in pos or int(b) not in pos: continue
-            q = float(np.interp(M[pos[int(a)], pos[int(b)]], WCAL['地方']['見込み'], WCAL['地方']['直した見込み']))
+            q = float(np.interp(M[pos[int(a)], pos[int(b)]], C0['見込み'], C0['直した見込み']))
             bb = 1 / (1 + np.exp(-(WD8['c'] + WD8['a'] * L(q) + WD8['b'] * L(min(0.75 / o, 0.99))))); T.append((day, f'{pl}{rno}', bb, o, res['W'].get(frozenset((int(a), int(b))), 0)))
 lines.append(f'【地方】WD8：AIとオッズを合わせた見込みの値打ち別のワイド（11/12〜。1,000レースで判断）')
 if T:
@@ -393,11 +403,11 @@ for d in sorted(glob.glob(f'{store}/data/daily/2*')):
             for pr in ((a1, a2), (a1, a3), (a2, a3)): w3[frozenset(pr)] = w3.get(frozenset(pr), 0) + v
         iw = 1 / w['オッズ'].values; iw = 3 * iw / iw.sum()
         hs = r['馬']; nums = [h['馬番'] for h in hs]; p1 = np.array([h.get('p1', max(h['一着'], 0.5) / 100) for h in hs], float); p1 = p1 / p1.sum()
-        M = jk_wide.pairprob(p1, WCAL['地方']['λ2'], WCAL['地方']['λ3']); pos = {int(x): i for i, x in enumerate(nums)}
+        C0 = wcal(day); M = jk_wide.pairprob(p1, C0['λ2'], C0['λ3']); pos = {int(x): i for i, x in enumerate(nums)}
         for (a1, a2), ww, o in zip(w[['番号1', '番号2']].astype(int).values, iw, w['オッズ'].values):
             pr = frozenset((a1, a2))
             if a1 not in pos or a2 not in pos or pr not in w3: continue
-            ai = float(np.interp(M[pos[a1], pos[a2]], WCAL['地方']['見込み'], WCAL['地方']['直した見込み']))
+            ai = float(np.interp(M[pos[a1], pos[a2]], C0['見込み'], C0['直した見込み']))
             bb = 1 / (1 + np.exp(-(WD9['c'] + WD9['ai'] * L(ai) + WD9['ww'] * L(ww) + WD9['w3'] * L(w3[pr])))); T9.append((day, f'{pl}{rno}', bb, o, res['W'].get(pr, 0)))
             if day >= WD12_FROM and w3[pr] >= 0.10: T12.append((day, f'{pl}{rno}', w3[pr], o, res['W'].get(pr, 0)))
 lines.append('【地方】WD9：AI・ワイドのオッズ・3連複のオッズを合わせた見込みの値打ち別のワイド（11/18〜。1,000レースで判断）')
